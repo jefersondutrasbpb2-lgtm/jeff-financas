@@ -12,7 +12,7 @@ import { buildBudgetProgress, buildYearSeries, sumAllExpenses, usageColor } from
 import { getMonthTransactions, monthLabel, sumByType } from '../../lib/finance';
 import { formatBRL } from '../../lib/formatters';
 import { useBillEstimates } from '../../lib/billEstimates';
-import { getBillDueInMonth, todayStr } from '../../lib/planning';
+import { getBillsDueInMonth, todayStr } from '../../lib/planning';
 import type { DbCategory, DbTransaction } from '../../lib/queries';
 
 interface Props {
@@ -42,7 +42,7 @@ export function BalancoDoAno({ transactions, categories, cards, billPayments, se
   const progress = useMemo(() => buildBudgetProgress(monthTx, categories, paymentIds), [monthTx, categories, paymentIds]);
   const { data: billEstimates = {} } = useBillEstimates();
   const bills = useMemo(
-    () => cards.map((c) => getBillDueInMonth(c, selectedKey, transactions, todayStr(), paidKeys, billEstimates)),
+    () => getBillsDueInMonth(cards, selectedKey, transactions, todayStr(), paidKeys, billEstimates),
     [cards, selectedKey, transactions, paidKeys, billEstimates]
   );
   const billsTotal = bills.reduce((s, b) => s + b.total, 0);
@@ -137,8 +137,8 @@ export function BalancoDoAno({ transactions, categories, cards, billPayments, se
               const pct = limit > 0 ? (b.total / limit) * 100 : 0;
               return (
                 <CompactBar
-                  key={b.card.id}
-                  label={b.card.name}
+                  key={`${b.card.id}|${b.dueDate}`}
+                  label={b.custom ? `${b.card.name} · ${b.dueDate.slice(8, 10)}/${b.dueDate.slice(5, 7)}` : b.card.name}
                   dotColor={b.card.color}
                   pct={limit > 0 ? pct : 0}
                   color={usageColor(pct, colors)}

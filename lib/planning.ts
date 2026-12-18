@@ -47,6 +47,8 @@ export interface CardBill {
   paid: boolean;
   /** Ainda vai sair da conta: não paga e vencimento hoje ou depois. */
   pending: boolean;
+  /** Fatura agendada numa data diferente do vencimento padrão do cartão. */
+  custom?: boolean;
 }
 
 /**
@@ -74,6 +76,35 @@ export function getBillDueInMonth(
   const total = estimated ? estimate : computed;
   const paid = paidKeys.has(`${card.id}|${dueDate}`);
   return { card, openDate, closeDate, dueDate, total, computed, estimated, paid, pending: !paid && dueDate >= today };
+}
+
+/** Fatura agendada em data própria (diferente do vencimento padrão do cartão). */
+export function makeCustomBill(card: DbCreditCard, dueDate: string, amount: number, today: string, paidKeys: Set<string>): CardBill {
+  const paid = paidKeys.has(`${card.id}|${dueDate}`);
+  return { card, openDate: dueDate, closeDate: dueDate, dueDate, total: amount, computed: 0, estimated: true, paid, pending: !paid && dueDate >= today, custom: true };
+}
+
+/**
+ * Todas as faturas que vencem no mês `key`: a padrão de cada cartão (pelo ciclo)
+ * mais as agendadas pelo usuário em outras datas do mês (várias por mês, de qualquer cartão).
+ */
+export function getBillsDueInMonth(
+  cards: DbCreditCard[],
+  key: string,
+  transactions: DbTransaction[],
+  today: string,
+  paidKeys: Set<string> = new Set(),
+  estimates: Record<string, number> = {}
+): CardBill[] {
+  const bills = cards.map((c) => getBillDueInMonth(c, key, transactions, today, paidKeys, estimates));
+  const standard = new Set(bills.map((b) => `${b.card.id}|${b.dueDate}`));
+  for (const [k, amount] of Object.entries(estimates)) {
+    const [cardId, dueDate] = k.split('|');
+    if (!(amount > 0) || dueDate.slice(0, 7) !== key || standard.has(k)) continue;
+    const card = cards.find((c) => c.id === cardId);
+    if (card) bills.push(makeCustomBill(card, dueDate, amount, today, paidKeys));
+  }
+  return bills.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 }
 
 // ---- Planejamento do mês ----
@@ -137,7 +168,7 @@ function computeMonth(input: PlanInput, key: string, startBalance: number): Mont
   const expectedIncome = Math.max(hasPlan ? planned : fallback, receivedIncome);
   const toReceive = isPast ? 0 : expectedIncome - receivedIncome;
 
-  const bills = input.cards.map((c) => getBillDueInMonth(c, key, input.transactions, today, input.paidBills, input.billEstimates));
+  const bills = getBillsDueInMonth(input.cards, key, input.transactions, today, input.paidBills, input.billEstimates);
   const billsPending = isPast ? 0 : bills.filter((b) => b.pending).reduce((s, b) => s + b.total, 0);
 
   const pendingRecurring = isPast ? [] : pendingForMonth(input.recurring ?? [], key, today);

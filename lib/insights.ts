@@ -1,7 +1,7 @@
 // Indicadores e avisos de decisão (funções puras, testáveis).
 import type { DbCreditCard } from './creditCards';
 import { getMonthTransactions, sumByType } from './finance';
-import { getBillDueInMonth, addMonths } from './planning';
+import { getBillsDueInMonth, addMonths } from './planning';
 import type { DbCategory, DbTransaction } from './queries';
 import { upcomingDue, type RecurringItem } from './recurring';
 import { buildBudgetProgress, sumAllExpenses } from './dashboard';
@@ -67,17 +67,16 @@ export function buildAlerts(input: AlertInput): InsightAlert[] {
   const key = input.todayIso.slice(0, 7);
   const monthTx = getMonthTransactions(input.transactions, key);
 
-  // Faturas de cartão que vencem em até 7 dias
-  for (const card of input.cards) {
-    for (const k of [key, addMonths(key, 1)]) {
-      const bill = getBillDueInMonth(card, k, input.transactions, input.todayIso, input.paidBills, input.billEstimates);
+  // Faturas de cartão que vencem em até 7 dias (inclusive as agendadas em outras datas)
+  for (const k of [key, addMonths(key, 1)]) {
+    for (const bill of getBillsDueInMonth(input.cards, k, input.transactions, input.todayIso, input.paidBills, input.billEstimates)) {
       if (!bill.pending || bill.total <= 0) continue;
       const days = Math.round((new Date(`${bill.dueDate}T00:00:00`).getTime() - new Date(`${input.todayIso}T00:00:00`).getTime()) / 86400000);
       if (days <= 7) {
         out.push({
-          id: `bill-${card.id}-${bill.dueDate}`,
+          id: `bill-${bill.card.id}-${bill.dueDate}`,
           level: days <= 2 ? 'danger' : 'warn',
-          title: `Fatura ${card.name} vence ${days === 0 ? 'hoje' : days === 1 ? 'amanhã' : `em ${days} dias`}`,
+          title: `Fatura ${bill.card.name} vence ${days === 0 ? 'hoje' : days === 1 ? 'amanhã' : `em ${days} dias`}`,
           text: `${brl(bill.total)} até ${dm(bill.dueDate)}. Pague pela aba Planejamento.`,
           route: '/planning',
         });

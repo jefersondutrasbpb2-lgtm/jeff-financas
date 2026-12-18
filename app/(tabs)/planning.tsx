@@ -230,13 +230,13 @@ export default function PlanningScreen() {
                 <Text style={styles.emptyText}>Nenhum cartão cadastrado.</Text>
               ) : (
                 plan.bills.map((b) => (
-                  <View key={b.card.id} style={styles.billBlock}>
+                  <View key={`${b.card.id}|${b.dueDate}`} style={styles.billBlock}>
                     <View style={styles.billRow}>
                       <View style={[styles.billDot, { backgroundColor: b.card.color }]} />
                       <View style={{ flex: 1 }}>
                         <Text style={styles.rowLabel}>{b.card.name}</Text>
                         <Text style={styles.rowHint}>
-                          fecha {formatShortDate(b.closeDate)} · vence {formatShortDate(b.dueDate)}
+                          {b.custom ? 'agendada' : `fecha ${formatShortDate(b.closeDate)}`} · vence {formatShortDate(b.dueDate)}
                           {b.paid ? ' · paga ✓' : b.pending ? (b.estimated ? ' · prevista, sai da conta no vencimento' : '') : ' · já venceu'}
                         </Text>
                       </View>
