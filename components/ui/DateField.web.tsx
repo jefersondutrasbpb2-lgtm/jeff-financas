@@ -10,6 +10,7 @@ export function DateField({ label, value, onChange }: DateFieldProps) {
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{
+        fontFamily: "'PlusJakartaSans_700Bold', system-ui, sans-serif",
         fontSize: 11.5,
         fontWeight: 700,
         color: '#6B7280',
@@ -34,7 +35,7 @@ export function DateField({ label, value, onChange }: DateFieldProps) {
           color: '#07152F',
           outline: 'none',
           cursor: 'pointer',
-          fontFamily: 'inherit',
+          fontFamily: "'PlusJakartaSans_500Medium', system-ui, sans-serif",
         }}
       />
     </div>

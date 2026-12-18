@@ -17,6 +17,12 @@ import { AuthProvider, useAuth } from '../lib/AuthContext';
 
 const queryClient = new QueryClient();
 
+// Telas de formulário/detalhe: em tablet e desktop ficam numa coluna centralizada, não esticadas.
+const modalCard = {
+  presentation: 'modal' as const,
+  contentStyle: { backgroundColor: colors.bg, width: '100%' as const, maxWidth: 720, alignSelf: 'center' as const },
+};
+
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { session, loading } = useAuth();
   const segments = useSegments();
@@ -57,21 +63,21 @@ export default function RootLayout() {
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
               <Stack.Screen name="(auth)" />
               <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="transaction/new" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="transaction/[id]" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="investment/new" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="investment/[id]" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="balance-settings" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="manage/categories" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="settings/telegram" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="settings/profile" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="savings/new" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="savings/withdraw" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="import-statement" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="goals" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="planning-control" options={{ presentation: 'modal' }} />
+              <Stack.Screen name="transaction/new" options={modalCard} />
+              <Stack.Screen name="transaction/[id]" options={modalCard} />
+              <Stack.Screen name="investment/new" options={modalCard} />
+              <Stack.Screen name="investment/[id]" options={modalCard} />
+              <Stack.Screen name="balance-settings" options={modalCard} />
+              <Stack.Screen name="manage/categories" options={modalCard} />
+              <Stack.Screen name="settings/telegram" options={modalCard} />
+              <Stack.Screen name="settings/profile" options={modalCard} />
+              <Stack.Screen name="savings/new" options={modalCard} />
+              <Stack.Screen name="savings/withdraw" options={modalCard} />
+              <Stack.Screen name="import-statement" options={modalCard} />
+              <Stack.Screen name="goals" options={modalCard} />
+              <Stack.Screen name="planning-control" options={{ ...modalCard, contentStyle: { ...modalCard.contentStyle, maxWidth: 1100 } }} />
               <Stack.Screen name="reset-password" />
-              <Stack.Screen name="admin/index" options={{ presentation: 'modal' }} />
+              <Stack.Screen name="admin/index" options={modalCard} />
             </Stack>
           </AuthGate>
         </AuthProvider>
