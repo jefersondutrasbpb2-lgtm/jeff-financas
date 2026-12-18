@@ -68,6 +68,7 @@ export default function RootLayout() {
               <Stack.Screen name="savings/new" options={{ presentation: 'modal' }} />
               <Stack.Screen name="savings/withdraw" options={{ presentation: 'modal' }} />
               <Stack.Screen name="import-statement" options={{ presentation: 'modal' }} />
+              <Stack.Screen name="goals" options={{ presentation: 'modal' }} />
               <Stack.Screen name="planning-control" options={{ presentation: 'modal' }} />
               <Stack.Screen name="reset-password" />
               <Stack.Screen name="admin/index" options={{ presentation: 'modal' }} />

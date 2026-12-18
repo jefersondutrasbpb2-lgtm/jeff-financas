@@ -275,6 +275,14 @@ export default function PlanningScreen() {
             </View>
           )}
 
+          <Pressable onPress={() => router.push('/goals')} style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Planos e Metas</Text>
+              <Icon name="chevronRight" size={14} color={colors.textSecondary} />
+            </View>
+            <Text style={styles.rowHint}>Viagem, carro, reserva de emergência: quanto guardar por mês para chegar lá.</Text>
+          </Pressable>
+
           <Pressable onPress={() => router.push('/planning-control')} style={styles.card}>
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>Planejamento e Controle</Text>
