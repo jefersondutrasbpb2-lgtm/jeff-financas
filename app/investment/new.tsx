@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FormField } from '../../components/ui/FormField';
-import { Segmented } from '../../components/ui/Segmented';
+import { HoldingValueInputs, type HoldingValues } from '../../components/ui/HoldingValueInputs';
 import { colors } from '../../constants/theme';
 import { HOLDING_TYPE_INFO } from '../../lib/finance';
 import { useHoldingMutations, type DbHolding } from '../../lib/queries';
@@ -22,16 +22,9 @@ export default function NewInvestmentScreen() {
   const [type, setType] = useState<DbHolding['type']>('stocks');
   const [ticker, setTicker] = useState('');
   const [name, setName] = useState('');
-  const [quantity, setQuantity] = useState('');
-  const [avgPrice, setAvgPrice] = useState('');
-  const [currentPrice, setCurrentPrice] = useState('');
-  const [taxes, setTaxes] = useState('');
+  const [vals, setVals] = useState<HoldingValues | null>(null);
 
-  const parsedQty = Number(quantity.replace(',', '.'));
-  const parsedAvg = Number(avgPrice.replace(',', '.'));
-  const parsedCurrent = Number(currentPrice.replace(',', '.'));
-  const parsedTaxes = taxes.trim() ? Number(taxes.replace(',', '.')) : 0;
-  const canSave = Number.isFinite(parsedTaxes) && parsedTaxes >= 0 && ticker.trim().length > 0 && name.trim().length > 0 && parsedQty > 0 && parsedAvg > 0 && parsedCurrent > 0;
+  const canSave = ticker.trim().length > 0 && name.trim().length > 0 && vals !== null;
 
   const handleSave = () => {
     if (!canSave) return;
@@ -40,10 +33,10 @@ export default function NewInvestmentScreen() {
         ticker: ticker.trim().toUpperCase(),
         name: name.trim(),
         type,
-        quantity: parsedQty,
-        avg_price: parsedAvg,
-        current_price: parsedCurrent,
-        ...(parsedTaxes > 0 ? { taxes_fees: parsedTaxes } : {}),
+        quantity: vals!.quantity,
+        avg_price: vals!.avg_price,
+        current_price: vals!.current_price,
+        ...(vals!.taxes_fees > 0 ? { taxes_fees: vals!.taxes_fees } : {}),
       },
       {
         onSuccess: () => router.back(),
@@ -86,10 +79,7 @@ export default function NewInvestmentScreen() {
 
         <FormField label="Ticker" placeholder="Ex: ITSA4" autoCapitalize="characters" value={ticker} onChangeText={setTicker} />
         <FormField label="Nome" placeholder="Ex: Itaúsa" value={name} onChangeText={setName} />
-        <FormField label="Quantidade" placeholder="0" keyboardType="decimal-pad" value={quantity} onChangeText={setQuantity} />
-        <FormField label="Preço médio (R$)" placeholder="0,00" keyboardType="decimal-pad" value={avgPrice} onChangeText={setAvgPrice} />
-        <FormField label="Preço atual (R$)" placeholder="0,00" keyboardType="decimal-pad" value={currentPrice} onChangeText={setCurrentPrice} />
-        <FormField label="Impostos e taxas (R$) — opcional" placeholder="0,00" keyboardType="decimal-pad" value={taxes} onChangeText={setTaxes} />
+        <HoldingValueInputs type={type} onChange={setVals} />
       </ScrollView>
 
       <View style={styles.footer}>
