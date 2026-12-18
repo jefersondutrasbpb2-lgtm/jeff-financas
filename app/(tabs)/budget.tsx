@@ -85,9 +85,14 @@ export default function BudgetScreen() {
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <View style={styles.headerRow}>
           <Text style={styles.title}>Orçamento</Text>
-          <Pressable style={styles.iconButton} onPress={() => router.push('/manage/categories')}>
-            <Icon name="gear" size={16} color={colors.textSecondary} />
-          </Pressable>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pressable style={styles.iconButton} onPress={() => router.push('/planning-control')}>
+              <Icon name="receipt" size={16} color={colors.textSecondary} />
+            </Pressable>
+            <Pressable style={styles.iconButton} onPress={() => router.push('/manage/categories')}>
+              <Icon name="gear" size={16} color={colors.textSecondary} />
+            </Pressable>
+          </View>
         </View>
 
         <MonthSelector
