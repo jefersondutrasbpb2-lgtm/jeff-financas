@@ -1,7 +1,9 @@
 import { Tabs } from 'expo-router';
+import { useRecurringAutoPost } from '../../lib/recurringData';
 import { ResponsiveTabBar } from '../../components/layout/ResponsiveTabBar';
 
 export default function TabsLayout() {
+  useRecurringAutoPost();
   return (
     <Tabs
       tabBar={(props) => <ResponsiveTabBar {...props} />}

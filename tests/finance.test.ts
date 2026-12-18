@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildCommitment, buildGoalProgress, parseDeadline } from '../lib/goalMath';
+import { buildHealth, buildAlerts } from '../lib/insights';
+import { buildMonthPlan } from '../lib/planning';
+import { appliesToMonth, dueDateInMonth, monthsToPost, pendingForMonth, upcomingDue, type RecurringItem } from '../lib/recurring';
+import { buildTransactionsCsv } from '../lib/exportData';
+import { parseAmountInput } from '../lib/formatters';
+
+const U = 'u';
+const tx = (id: string, type: 'income' | 'expense' | 'investment', amount: number, date: string, category_id: string | null = null, card_id: string | null = null) =>
+  ({ id, user_id: U, category_id, type, title: id, amount, date, created_at: `${date}T10:00:00Z`, card_id, installment_group_id: null, installment_number: null, installment_total: null });
+const cat = (id: string, type: 'expense' | 'investment', limit: number) =>
+  ({ id, user_id: U, type, group_label: null, is_business: false, label: id, icon: 'tag', color: '#000', monthly_limit: limit, sort_order: 0 }) as any;
+const rec = (over: Partial<RecurringItem>): RecurringItem => ({
+  id: 'r1', user_id: U, title: 'Aluguel', amount: 1000, type: 'expense', category_id: null, card_id: null,
+  day_of_month: 5, start_month: '2026-01', end_month: null, active: true, last_posted_month: null, ...over,
+});
+
+test('parseAmountInput aceita formato brasileiro', () => {
+  assert.equal(parseAmountInput('1.234,56'), 1234.56);
+  assert.equal(parseAmountInput('50'), 50);
+});
+
+test('recorrente: dia 31 vira último dia do mês', () => {
+  assert.equal(dueDateInMonth({ day_of_month: 31 }, '2026-02'), '2026-02-28');
+  assert.equal(dueDateInMonth({ day_of_month: 5 }, '2026-02'), '2026-02-05');
+});
+
+test('recorrente: respeita início, fim e pausa', () => {
+  assert.equal(appliesToMonth(rec({ start_month: '2026-03' }), '2026-02'), false);
+  assert.equal(appliesToMonth(rec({ end_month: '2026-03' }), '2026-04'), false);
+  assert.equal(appliesToMonth(rec({ active: false }), '2026-02'), false);
+  assert.equal(appliesToMonth(rec({}), '2026-06'), true);
+});
+
+test('recorrente: lança só o que já venceu e recupera meses atrasados', () => {
+  // hoje 18/12: dia 5 já passou
+  assert.deepEqual(monthsToPost(rec({ start_month: '2026-12' }), '2026-12-18'), ['2026-12']);
+  // dia 25 ainda não chegou
+  assert.deepEqual(monthsToPost(rec({ start_month: '2026-12', day_of_month: 25 }), '2026-12-18'), []);
+  // ficou 3 meses sem abrir
+  assert.deepEqual(monthsToPost(rec({ last_posted_month: '2026-09' }), '2026-12-18'), ['2026-10', '2026-11', '2026-12']);
+  // já lançado este mês
+  assert.deepEqual(monthsToPost(rec({ last_posted_month: '2026-12' }), '2026-12-18'), []);
+});
+
+test('recorrente: pendente e próximos vencimentos', () => {
+  const r = rec({ day_of_month: 25, last_posted_month: '2026-11' });
+  assert.equal(pendingForMonth([r], '2026-12', '2026-12-18').length, 1);
+  assert.equal(pendingForMonth([rec({ last_posted_month: '2026-12' })], '2026-12', '2026-12-18').length, 0);
+  const up = upcomingDue([r], '2026-12-18', 7);
+  assert.equal(up.length, 1);
+  assert.equal(up[0].daysAway, 7);
+  assert.equal(upcomingDue([r], '2026-12-10', 7).length, 0);
+});
+
+test('planejamento: saldo − fatura − verba restante = sobra', () => {
+  const plan = buildMonthPlan({
+    transactions: [tx('i', 'income', 5200, '2026-11-05'), tx('e', 'expense', 500, '2026-11-10', 'c1')],
+    categories: [cat('c1', 'expense', 1000)],
+    cards: [{ id: 'k', user_id: U, name: 'N', last_digits: null, credit_limit: null, closing_day: 20, due_day: 27, color: '#000', created_at: '' }],
+    openingBalances: { '2026-11': 1000 },
+    plannedIncomes: { '2026-11': 5200 },
+    now: new Date(2026, 10, 15),
+  }, '2026-11');
+  // saldo 1000+5200−500 = 5700; verba restante 500; sem fatura → 5200
+  assert.equal(Math.round(plan.free), 5200);
+});
+
+test('planejamento: recorrente pendente só pesa o que passa da verba', () => {
+  const base = {
+    transactions: [tx('i', 'income', 3000, '2026-11-05')],
+    cards: [], openingBalances: { '2026-11': 0 }, plannedIncomes: { '2026-11': 3000 }, now: new Date(2026, 10, 15),
+  };
+  // categoria com verba 1000 e recorrente de 800 pendente: já coberto pela verba
+  const covered = buildMonthPlan({ ...base, categories: [cat('c1', 'expense', 1000)], recurring: [rec({ category_id: 'c1', amount: 800, day_of_month: 25 })] }, '2026-11');
+  assert.equal(Math.round(covered.free), 3000 - 1000);
+  // categoria sem verba: o recorrente entra inteiro
+  const none = buildMonthPlan({ ...base, categories: [cat('c1', 'expense', 0)], recurring: [rec({ category_id: 'c1', amount: 800, day_of_month: 25 })] }, '2026-11');
+  assert.equal(Math.round(none.free), 3000 - 800);
+});
+
+test('saúde financeira: taxa de poupança e meses de reserva', () => {
+  const t = [
+    tx('a', 'income', 5000, '2026-12-05'), tx('b', 'expense', 4000, '2026-12-06'),
+    tx('c', 'expense', 3000, '2026-11-06'), tx('d', 'expense', 3000, '2026-10-06'),
+  ];
+  const h = buildHealth(t, '2026-12', new Set(), 9000);
+  assert.equal(Math.round(h.savingsRate ?? 0), 20);
+  assert.equal(h.avgMonthlyExpense, 3000);
+  assert.equal(h.reserveMonths, 3);
+});
+
+test('avisos: orçamento estourado e conta a vencer', () => {
+  const alerts = buildAlerts({
+    transactions: [tx('e', 'expense', 1200, '2026-12-03', 'c1')],
+    categories: [cat('c1', 'expense', 1000)], cards: [],
+    recurring: [rec({ day_of_month: 21, last_posted_month: '2026-11' })],
+    billPaymentTxIds: new Set(), paidBills: new Set(), todayIso: '2026-12-18',
+  });
+  assert.ok(alerts.some((a) => a.level === 'danger' && a.title.includes('estourado')));
+  assert.ok(alerts.some((a) => a.title.includes('Aluguel vence')));
+});
+
+test('metas: valor mensal necessário', () => {
+  const goal = { id: 'g', user_id: U, name: 'Viagem', target_amount: 10000, initial_amount: 1500, deadline: '2027-07-01', color: '#0f0', created_at: '' };
+  const p = buildGoalProgress(goal, [], new Date(2026, 11, 18));
+  assert.ok(p.requiredThisMonth > 0);
+  assert.equal(buildCommitment([p]).required, p.requiredThisMonth);
+  assert.equal(parseDeadline('12/2027')?.slice(0, 7), '2027-12');
+});
+
+test('CSV: separador ; e aspas escapadas', () => {
+  const csv = buildTransactionsCsv([tx('x', 'expense', 10.5, '2026-12-01')].map((t) => ({ ...t, title: 'Pão; "bom"' })), [], []);
+  assert.ok(csv.includes('"Pão; ""bom"""'));
+  assert.ok(csv.includes('10,50'));
+});

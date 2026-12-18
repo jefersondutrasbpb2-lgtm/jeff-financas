@@ -12,6 +12,7 @@ import { useCreditCards } from '../../lib/creditCards';
 import { formatBRL, parseAmountInput } from '../../lib/formatters';
 import { monthKey, monthLabel, previousMonthKey } from '../../lib/finance';
 import { addMonths, buildMonthPlan } from '../../lib/planning';
+import { useRecurringItems } from '../../lib/recurringData';
 import {
   useCategories,
   useOpeningBalances,
@@ -53,6 +54,7 @@ export default function PlanningScreen() {
   const setPlannedIncome = useSetPlannedIncome();
   const { data: billPayments = [] } = useBillPayments();
   const payBill = usePayBill();
+  const { data: recurring = [] } = useRecurringItems();
   const paidBills = useMemo(
     () => new Set(billPayments.map((p) => billKey(p.card_id, p.due_date))),
     [billPayments]
@@ -65,8 +67,8 @@ export default function PlanningScreen() {
   const [purchaseInput, setPurchaseInput] = useState('');
 
   const plan = useMemo(
-    () => buildMonthPlan({ transactions, categories, cards, openingBalances, plannedIncomes, paidBills }, viewedKey),
-    [transactions, categories, cards, openingBalances, plannedIncomes, paidBills, viewedKey]
+    () => buildMonthPlan({ transactions, categories, cards, openingBalances, plannedIncomes, paidBills, recurring }, viewedKey),
+    [transactions, categories, cards, openingBalances, plannedIncomes, paidBills, recurring, viewedKey]
   );
 
   const purchase = parseAmountInput(purchaseInput);
@@ -274,6 +276,26 @@ export default function PlanningScreen() {
               />
             </View>
           )}
+
+          <Pressable onPress={() => router.push('/recurring')} style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Lançamentos recorrentes</Text>
+              <Icon name="chevronRight" size={14} color={colors.textSecondary} />
+            </View>
+            <Text style={styles.rowHint}>
+              {recurring.filter((r) => r.active).length > 0
+                ? `${recurring.filter((r) => r.active).length} ativos: aluguel, assinaturas e contas fixas lançados sozinhos no dia do vencimento.`
+                : 'Aluguel, assinaturas e contas fixas: cadastre uma vez e o app lança todo mês e avisa antes de vencer.'}
+            </Text>
+          </Pressable>
+
+          <Pressable onPress={() => router.push('/reconcile')} style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Conferir saldo com o banco</Text>
+              <Icon name="chevronRight" size={14} color={colors.textSecondary} />
+            </View>
+            <Text style={styles.rowHint}>Compare o saldo do app com o do seu banco e corrija a diferença.</Text>
+          </Pressable>
 
           <Pressable onPress={() => router.push('/goals')} style={styles.card}>
             <View style={styles.cardHeader}>

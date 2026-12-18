@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "jeff-financas",
+    "name": "Jefin",
     "slug": "jeff-financas",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "scheme": "jefffinancas",
     "ios": {
       "supportsTablet": true
@@ -20,7 +20,10 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "name": "Jefin",
+      "shortName": "Jefin",
+      "backgroundColor": "#F6F8FB"
     },
     "plugins": [
       "expo-router",

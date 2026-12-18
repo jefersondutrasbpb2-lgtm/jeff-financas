@@ -14,6 +14,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/icons/Icon';
 import { colors } from '../../constants/theme';
 import { useAuth } from '../../lib/AuthContext';
+import { useCreditCards } from '../../lib/creditCards';
+import { downloadCsv } from '../../lib/downloadCsv';
+import { buildPatrimonyCsv, buildTransactionsCsv } from '../../lib/exportData';
+import { useCategories, useHoldings, useSavingsPots, useTransactions } from '../../lib/queries';
 
 interface MenuRowProps {
   icon: string;
@@ -46,6 +50,17 @@ function MenuRow({ icon, label, sublabel, onPress, destructive }: MenuRowProps) 
 export default function ProfileScreen() {
   const router = useRouter();
   const { session, signOut, deleteAccount } = useAuth();
+  const { data: allTx = [] } = useTransactions();
+  const { data: allCats = [] } = useCategories();
+  const { data: allCards = [] } = useCreditCards();
+  const { data: allHoldings = [] } = useHoldings();
+  const { data: allPots = [] } = useSavingsPots();
+  const today = new Date().toISOString().slice(0, 10);
+  const exportAll = () => {
+    const ok = downloadCsv(`jefin-transacoes-${today}.csv`, buildTransactionsCsv(allTx, allCats, allCards));
+    if (!ok) return Alert.alert('Exportar', 'A exportação funciona na versão web do app.');
+    setTimeout(() => downloadCsv(`jefin-patrimonio-${today}.csv`, buildPatrimonyCsv(allHoldings, allPots)), 400);
+  };
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -152,6 +167,17 @@ export default function ProfileScreen() {
             label="Categorias"
             sublabel="Gerencie suas categorias"
             onPress={() => router.push('/manage/categories')}
+          />
+        </View>
+
+        {/* Seção — Dados */}
+        <Text style={styles.sectionLabel}>MEUS DADOS</Text>
+        <View style={styles.section}>
+          <MenuRow
+            icon="receipt"
+            label="Exportar para planilha (CSV)"
+            sublabel="Baixa transações e patrimônio: backup e imposto de renda"
+            onPress={exportAll}
           />
         </View>
 
