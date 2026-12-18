@@ -27,7 +27,7 @@ import {
 } from '../../lib/finance';
 import { useCategories, useHoldings, useOpeningBalances, useTransactions } from '../../lib/queries';
 import { useAuth } from '../../lib/AuthContext';
-import { useBillPayments } from '../../lib/billPayments';
+import { useBillPayments, usePaymentTxIds } from '../../lib/billPayments';
 import { useCreditCards } from '../../lib/creditCards';
 import { SaudeFinanceira } from '../../components/dashboard/SaudeFinanceira';
 import { BalancoDoAno } from '../../components/dashboard/BalancoDoAno';
@@ -50,6 +50,7 @@ export default function HomeScreen() {
   const { data: openingBalances = {} } = useOpeningBalances();
   const { data: holdings = [] } = useHoldings();
   const { data: billPayments = [] } = useBillPayments();
+  const paymentTxIds = usePaymentTxIds();
   const { data: cards = [] } = useCreditCards();
 
   const { width: screenW } = useWindowDimensions();
@@ -72,9 +73,8 @@ export default function HomeScreen() {
   const cardExpense = useMemo(() => sumCardExpenses(monthTx), [monthTx]); // despesas de cartão (não afetam saldo)
   // Pagamento de fatura sai do saldo, mas as compras do cartão já estão em cardExpense
   const billPaymentTotal = useMemo(() => {
-    const ids = new Set(billPayments.map((p) => p.transaction_id));
-    return monthTx.filter((t) => ids.has(t.id)).reduce((sum, t) => sum + Number(t.amount), 0);
-  }, [monthTx, billPayments]);
+    return monthTx.filter((t) => paymentTxIds.has(t.id)).reduce((sum, t) => sum + Number(t.amount), 0);
+  }, [monthTx, paymentTxIds]);
   const totalExpenses = expense + cardExpense - billPaymentTotal;
   const cashBalance = useMemo(
     () => getClosingBalance(transactions, openingBalances, selectedKey),
@@ -101,7 +101,6 @@ export default function HomeScreen() {
   const spendingByCategory = useMemo(() => {
     // Inclui TODAS as despesas (todas as categorias, incluindo cartão)
     // Pagamento de fatura sai do saldo, mas as compras do cartão já estão contadas
-    const paymentTxIds = new Set(billPayments.map((p) => p.transaction_id));
     const expenseTx = monthTx.filter((t) => t.type === 'expense' && !paymentTxIds.has(t.id));
     const totalExpense = expenseTx.reduce((sum, t) => sum + Number(t.amount), 0);
     const byCategory = new Map<string, number>();
@@ -115,7 +114,7 @@ export default function HomeScreen() {
         return { label: cat.label, color: cat.color, amount, pct: totalExpense > 0 ? (amount / totalExpense) * 100 : 0 };
       })
       .sort((a, b) => b.pct - a.pct);
-  }, [monthTx, categories, billPayments]);
+  }, [monthTx, categories, paymentTxIds]);
 
   const recentTransactions = useMemo(
     () => monthTx.slice(0, 5),

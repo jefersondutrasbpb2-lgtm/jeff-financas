@@ -56,6 +56,7 @@ export interface AlertInput {
   billPaymentTxIds: Set<string>;
   paidBills: Set<string>;
   billEstimates?: Record<string, number>;
+  billPartials?: Record<string, number>;
   todayIso: string;
 }
 
@@ -69,15 +70,15 @@ export function buildAlerts(input: AlertInput): InsightAlert[] {
 
   // Faturas de cartão que vencem em até 7 dias (inclusive as agendadas em outras datas)
   for (const k of [key, addMonths(key, 1)]) {
-    for (const bill of getBillsDueInMonth(input.cards, k, input.transactions, input.todayIso, input.paidBills, input.billEstimates)) {
-      if (!bill.pending || bill.total <= 0) continue;
+    for (const bill of getBillsDueInMonth(input.cards, k, input.transactions, input.todayIso, input.paidBills, input.billEstimates, input.billPartials)) {
+      if (!bill.pending || bill.remaining <= 0) continue;
       const days = Math.round((new Date(`${bill.dueDate}T00:00:00`).getTime() - new Date(`${input.todayIso}T00:00:00`).getTime()) / 86400000);
       if (days <= 7) {
         out.push({
           id: `bill-${bill.card.id}-${bill.dueDate}`,
           level: days <= 2 ? 'danger' : 'warn',
           title: `Fatura ${bill.card.name} vence ${days === 0 ? 'hoje' : days === 1 ? 'amanhã' : `em ${days} dias`}`,
-          text: `${brl(bill.total)} até ${dm(bill.dueDate)}. Pague pela aba Planejamento.`,
+          text: `${brl(bill.remaining)}${bill.partialPaid > 0 ? ` (já pagou ${brl(bill.partialPaid)})` : ''} até ${dm(bill.dueDate)}. Pague pela aba Planejamento.`,
           route: '/planning',
         });
       }

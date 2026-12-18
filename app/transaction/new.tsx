@@ -128,6 +128,17 @@ export default function NewTransactionScreen() {
           })}
         </View>
 
+        {type === 'expense' && (
+          <Pressable
+            onPress={() => router.replace('/pay-bill')}
+            style={{ marginTop: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.tealDim, borderWidth: 1, borderColor: colors.teal }}
+          >
+            <Text style={{ fontSize: 12.5, fontFamily: 'PlusJakartaSans_700Bold', color: colors.teal }}>
+              Pagou uma parte da fatura do cartão? Registre aqui →
+            </Text>
+          </Pressable>
+        )}
+
         <View style={{ height: 18 }} />
 
         <FormField label="Descrição" placeholder="Ex: Supermercado" value={title} onChangeText={setTitle} />

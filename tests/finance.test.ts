@@ -154,3 +154,25 @@ test('várias faturas no mesmo mês: 2 cartões e uma data personalizada', () =>
   assert.equal(bills.find((b) => b.custom)?.total, 300);
   assert.equal(bills.reduce((s, b) => s + b.total, 0), 1800);
 });
+
+test('pagamento parcial abate a fatura e o planejamento', () => {
+  const card = { id: 'k', user_id: U, name: 'N', last_digits: null, credit_limit: null, closing_day: 20, due_day: 28, color: '#000', created_at: '' };
+  const est = { 'k|2026-12-28': 1000 };
+  const b = getBillDueInMonth(card, '2026-12', [], '2026-12-18', new Set(), est, { 'k|2026-12-28': 100 });
+  assert.equal(b.total, 1000);
+  assert.equal(b.partialPaid, 100);
+  assert.equal(b.remaining, 900);
+  assert.equal(b.paid, false);
+  // quitada pelos parciais
+  const done = getBillDueInMonth(card, '2026-12', [], '2026-12-18', new Set(), est, { 'k|2026-12-28': 1000 });
+  assert.equal(done.paid, true);
+  // planejamento desconta só o que falta
+  const input = {
+    transactions: [tx('i', 'income', 3000, '2026-12-05')], categories: [], cards: [card],
+    openingBalances: { '2026-12': 0 }, plannedIncomes: { '2026-12': 3000 }, now: new Date(2026, 11, 18), billEstimates: est,
+  };
+  const full = buildMonthPlan(input, '2026-12');
+  const part = buildMonthPlan({ ...input, billPartials: { 'k|2026-12-28': 100 } }, '2026-12');
+  assert.equal(Math.round(full.billsPending), 1000);
+  assert.equal(Math.round(part.billsPending), 900);
+});

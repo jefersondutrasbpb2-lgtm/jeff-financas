@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors, shadows } from '../../constants/theme';
 import { DateField } from './DateField';
-import { billKey, useBillPayments } from '../../lib/billPayments';
+import { useRouter } from 'expo-router';
+import { billKey, sumPartials, useBillPartials, useBillPayments } from '../../lib/billPayments';
 import { useBillEstimates, useSetBillEstimate } from '../../lib/billEstimates';
 import type { DbCreditCard } from '../../lib/creditCards';
 import { monthKey } from '../../lib/finance';
@@ -13,6 +14,7 @@ import type { DbTransaction } from '../../lib/queries';
 const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 function BillRow({ bill }: { bill: CardBill }) {
+  const router = useRouter();
   const set = useSetBillEstimate();
   const saved = bill.estimated ? bill.total : 0;
   const [text, setText] = useState(saved ? String(saved).replace('.', ',') : '');
@@ -54,7 +56,7 @@ function BillRow({ bill }: { bill: CardBill }) {
       {bill.estimated ? (
         <View style={styles.statusRow}>
           <Text style={[styles.status, { flex: 1 }]}>
-            ✓ Agendada: {formatBRL(bill.total)} saem da conta em {dm(bill.dueDate)} (entra no Planejamento e no saldo nessa data).
+            ✓ Agendada: {formatBRL(bill.remaining)} saem da conta em {dm(bill.dueDate)} (entra no Planejamento e no saldo nessa data).
           </Text>
           <Pressable onPress={() => { setText(''); save(0); }} hitSlop={8}>
             <Text style={styles.remove}>Remover</Text>
@@ -65,6 +67,19 @@ function BillRow({ bill }: { bill: CardBill }) {
           Sem previsão, o app usa só o que você lançou ({formatBRL(bill.computed)}). Informe o valor do banco para agendar a saída no dia do vencimento.
         </Text>
       )}
+      {bill.partialPaid > 0 && (
+        <Text style={styles.status}>
+          Já pagou {formatBRL(bill.partialPaid)} · falta {formatBRL(bill.remaining)} de {formatBRL(bill.total)}
+        </Text>
+      )}
+      {bill.total > 0 && (
+        <Pressable
+          onPress={() => router.push({ pathname: '/pay-bill', params: { cardId: bill.card.id, dueDate: bill.dueDate } })}
+          style={styles.addBtn}
+        >
+          <Text style={styles.addText}>Paguei uma parte da fatura</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -72,6 +87,8 @@ function BillRow({ bill }: { bill: CardBill }) {
 export function BillEstimateCard({ card, transactions }: { card: DbCreditCard; transactions: DbTransaction[] }) {
   const { data: payments = [] } = useBillPayments();
   const { data: estimates = {} } = useBillEstimates();
+  const { data: partialRows = [] } = useBillPartials();
+  const partials = useMemo(() => sumPartials(partialRows), [partialRows]);
   const set = useSetBillEstimate();
   const paidKeys = useMemo(() => new Set(payments.map((p) => billKey(p.card_id, p.due_date))), [payments]);
   const [adding, setAdding] = useState(false);
@@ -81,18 +98,18 @@ export function BillEstimateCard({ card, transactions }: { card: DbCreditCard; t
   const bills = useMemo(() => {
     const today = todayStr();
     const key = monthKey(new Date());
-    const list = [key, addMonths(key, 1)].map((k) => getBillDueInMonth(card, k, transactions, today, paidKeys, estimates));
+    const list = [key, addMonths(key, 1)].map((k) => getBillDueInMonth(card, k, transactions, today, paidKeys, estimates, partials));
     const seen = new Set(list.map((b) => b.dueDate));
     // Faturas já agendadas em outras datas/meses
     for (const [k, amount] of Object.entries(estimates)) {
       const [cardId, dueDate] = k.split('|');
       if (cardId !== card.id || seen.has(dueDate) || !(amount > 0) || dueDate < today) continue;
-      const std = getBillDueInMonth(card, dueDate.slice(0, 7), transactions, today, paidKeys, estimates);
-      list.push(std.dueDate === dueDate ? std : makeCustomBill(card, dueDate, amount, today, paidKeys));
+      const std = getBillDueInMonth(card, dueDate.slice(0, 7), transactions, today, paidKeys, estimates, partials);
+      list.push(std.dueDate === dueDate ? std : makeCustomBill(card, dueDate, amount, today, paidKeys, partials));
       seen.add(dueDate);
     }
     return list.filter((b) => !b.paid && b.dueDate >= today).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  }, [card, transactions, paidKeys, estimates]);
+  }, [card, transactions, paidKeys, estimates, partials]);
 
   const openAdd = () => {
     setNewDate(addMonths(monthKey(new Date()), 1) + '-' + String(card.due_day).padStart(2, '0'));

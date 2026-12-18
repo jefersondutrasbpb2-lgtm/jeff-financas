@@ -6,7 +6,7 @@ import { Icon } from '../../components/icons/Icon';
 import { MonthSelector } from '../../components/ui/MonthSelector';
 import { ScreenContainer } from '../../components/layout/ScreenContainer';
 import { colors } from '../../constants/theme';
-import { billKey, useBillPayments, usePayBill } from '../../lib/billPayments';
+import { billKey, sumPartials, useBillPartials, useBillPayments, usePayBill } from '../../lib/billPayments';
 import { confirmDialog } from '../../lib/confirm';
 import { useCreditCards } from '../../lib/creditCards';
 import { formatBRL, parseAmountInput } from '../../lib/formatters';
@@ -57,6 +57,8 @@ export default function PlanningScreen() {
   const payBill = usePayBill();
   const { data: recurring = [] } = useRecurringItems();
   const { data: billEstimates = {} } = useBillEstimates();
+  const { data: partialRows = [] } = useBillPartials();
+  const billPartials = useMemo(() => sumPartials(partialRows), [partialRows]);
   const paidBills = useMemo(
     () => new Set(billPayments.map((p) => billKey(p.card_id, p.due_date))),
     [billPayments]
@@ -69,8 +71,8 @@ export default function PlanningScreen() {
   const [purchaseInput, setPurchaseInput] = useState('');
 
   const plan = useMemo(
-    () => buildMonthPlan({ transactions, categories, cards, openingBalances, plannedIncomes, paidBills, recurring, billEstimates }, viewedKey),
-    [transactions, categories, cards, openingBalances, plannedIncomes, paidBills, recurring, billEstimates, viewedKey]
+    () => buildMonthPlan({ transactions, categories, cards, openingBalances, plannedIncomes, paidBills, recurring, billEstimates, billPartials }, viewedKey),
+    [transactions, categories, cards, openingBalances, plannedIncomes, paidBills, recurring, billEstimates, billPartials, viewedKey]
   );
 
   const purchase = parseAmountInput(purchaseInput);
@@ -82,12 +84,12 @@ export default function PlanningScreen() {
   const handlePayBill = async (b: (typeof plan.bills)[number]) => {
     const ok = await confirmDialog(
       'Pagar fatura',
-      `Registrar o pagamento de ${formatBRL(b.total)} da fatura ${b.card.name} (vence ${formatShortDate(b.dueDate)})? O valor sai do seu saldo hoje.`,
+      `Registrar o pagamento de ${formatBRL(b.remaining)} da fatura ${b.card.name} (vence ${formatShortDate(b.dueDate)})? O valor sai do seu saldo hoje.`,
       'Pagar'
     );
     if (!ok) return;
     payBill.mutate(
-      { cardId: b.card.id, cardName: b.card.name, dueDate: b.dueDate, amount: b.total },
+      { cardId: b.card.id, cardName: b.card.name, dueDate: b.dueDate, amount: b.remaining },
       {
         onError: () =>
           Alert.alert(
@@ -241,18 +243,31 @@ export default function PlanningScreen() {
                         </Text>
                       </View>
                       <Text style={[styles.rowValue, !b.pending && { color: colors.textDim }]}>
-                        {formatBRL(b.total)}
+                        {formatBRL(b.paid ? b.total : b.remaining)}
                       </Text>
                     </View>
-                    {!b.paid && b.total > 0 && (
-                      <Pressable
-                        onPress={() => handlePayBill(b)}
-                        disabled={payBill.isPending}
-                        style={[styles.payBtn, payBill.isPending && { opacity: 0.5 }]}
-                      >
-                        <Icon name="check" size={13} color={colors.teal} />
-                        <Text style={styles.payBtnText}>Pagar fatura</Text>
-                      </Pressable>
+                    {b.partialPaid > 0 && !b.paid && (
+                      <Text style={styles.rowHint}>
+                        já pagou {formatBRL(b.partialPaid)} de {formatBRL(b.total)} · falta {formatBRL(b.remaining)}
+                      </Text>
+                    )}
+                    {!b.paid && b.remaining > 0 && (
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <Pressable
+                          onPress={() => handlePayBill(b)}
+                          disabled={payBill.isPending}
+                          style={[styles.payBtn, { flex: 1 }, payBill.isPending && { opacity: 0.5 }]}
+                        >
+                          <Icon name="check" size={13} color={colors.teal} />
+                          <Text style={styles.payBtnText}>Pagar o que falta</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => router.push({ pathname: '/pay-bill', params: { cardId: b.card.id, dueDate: b.dueDate } })}
+                          style={[styles.payBtn, { flex: 1 }]}
+                        >
+                          <Text style={styles.payBtnText}>Pagar uma parte</Text>
+                        </Pressable>
+                      </View>
                     )}
                   </View>
                 ))
