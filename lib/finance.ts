@@ -117,6 +117,44 @@ export function getHoldingValue(h: DbHolding) {
   return h.quantity * h.current_price;
 }
 
+export interface HoldingBreakdown {
+  quantity: number;
+  /** Valor aplicado = cotas × preço médio. */
+  invested: number;
+  /** Total bruto = cotas × preço atual. */
+  gross: number;
+  /** Valorização em R$ (bruto − aplicado). */
+  gain: number;
+  gainPct: number;
+  /** Impostos e taxas informados (IR, taxa da B3...). */
+  taxes: number;
+  /** Total líquido = bruto − impostos e taxas. */
+  net: number;
+  netGain: number;
+  netGainPct: number;
+}
+
+export function getHoldingBreakdown(
+  h: { quantity: number; avg_price: number; current_price: number; taxes_fees?: number | null }
+): HoldingBreakdown {
+  const quantity = Number(h.quantity);
+  const invested = quantity * Number(h.avg_price);
+  const gross = quantity * Number(h.current_price);
+  const taxes = Number(h.taxes_fees ?? 0) || 0;
+  const net = gross - taxes;
+  return {
+    quantity,
+    invested,
+    gross,
+    gain: gross - invested,
+    gainPct: invested > 0 ? ((gross - invested) / invested) * 100 : 0,
+    taxes,
+    net,
+    netGain: net - invested,
+    netGainPct: invested > 0 ? ((net - invested) / invested) * 100 : 0,
+  };
+}
+
 export function getHoldingChangePct(h: DbHolding) {
   if (h.avg_price === 0) return 0;
   return ((h.current_price - h.avg_price) / h.avg_price) * 100;

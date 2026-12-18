@@ -1,7 +1,7 @@
 import { Icon } from '../../components/icons/Icon';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FormField } from '../../components/ui/FormField';
 import { Segmented } from '../../components/ui/Segmented';
@@ -25,11 +25,13 @@ export default function NewInvestmentScreen() {
   const [quantity, setQuantity] = useState('');
   const [avgPrice, setAvgPrice] = useState('');
   const [currentPrice, setCurrentPrice] = useState('');
+  const [taxes, setTaxes] = useState('');
 
   const parsedQty = Number(quantity.replace(',', '.'));
   const parsedAvg = Number(avgPrice.replace(',', '.'));
   const parsedCurrent = Number(currentPrice.replace(',', '.'));
-  const canSave = ticker.trim().length > 0 && name.trim().length > 0 && parsedQty > 0 && parsedAvg > 0 && parsedCurrent > 0;
+  const parsedTaxes = taxes.trim() ? Number(taxes.replace(',', '.')) : 0;
+  const canSave = Number.isFinite(parsedTaxes) && parsedTaxes >= 0 && ticker.trim().length > 0 && name.trim().length > 0 && parsedQty > 0 && parsedAvg > 0 && parsedCurrent > 0;
 
   const handleSave = () => {
     if (!canSave) return;
@@ -41,8 +43,12 @@ export default function NewInvestmentScreen() {
         quantity: parsedQty,
         avg_price: parsedAvg,
         current_price: parsedCurrent,
+        ...(parsedTaxes > 0 ? { taxes_fees: parsedTaxes } : {}),
       },
-      { onSuccess: () => router.back() }
+      {
+        onSuccess: () => router.back(),
+        onError: () => Alert.alert('Não foi possível salvar', 'Rode o arquivo supabase/add_holdings_taxes.sql no Supabase para guardar impostos e taxas.'),
+      }
     );
   };
 
@@ -83,6 +89,7 @@ export default function NewInvestmentScreen() {
         <FormField label="Quantidade" placeholder="0" keyboardType="decimal-pad" value={quantity} onChangeText={setQuantity} />
         <FormField label="Preço médio (R$)" placeholder="0,00" keyboardType="decimal-pad" value={avgPrice} onChangeText={setAvgPrice} />
         <FormField label="Preço atual (R$)" placeholder="0,00" keyboardType="decimal-pad" value={currentPrice} onChangeText={setCurrentPrice} />
+        <FormField label="Impostos e taxas (R$) — opcional" placeholder="0,00" keyboardType="decimal-pad" value={taxes} onChangeText={setTaxes} />
       </ScrollView>
 
       <View style={styles.footer}>

@@ -1,12 +1,13 @@
 import { Icon } from '../../components/icons/Icon';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FormField } from '../../components/ui/FormField';
+import { HoldingSummary } from '../../components/ui/HoldingSummary';
 import { colors } from '../../constants/theme';
 import { confirmDialog } from '../../lib/confirm';
-import { HOLDING_TYPE_INFO } from '../../lib/finance';
+import { HOLDING_TYPE_INFO, getHoldingBreakdown } from '../../lib/finance';
 import { useHoldingMutations, useHoldings, type DbHolding } from '../../lib/queries';
 
 const TYPE_OPTIONS = Object.entries(HOLDING_TYPE_INFO).map(([value, info]) => ({
@@ -29,6 +30,7 @@ export default function EditInvestmentScreen() {
   const [quantity, setQuantity] = useState(original ? String(original.quantity).replace('.', ',') : '');
   const [avgPrice, setAvgPrice] = useState(original ? String(original.avg_price).replace('.', ',') : '');
   const [currentPrice, setCurrentPrice] = useState(original ? String(original.current_price).replace('.', ',') : '');
+  const [taxes, setTaxes] = useState(original?.taxes_fees ? String(original.taxes_fees).replace('.', ',') : '');
 
   if (!original) {
     return (
@@ -48,7 +50,8 @@ export default function EditInvestmentScreen() {
   const parsedQty = Number(quantity.replace(',', '.'));
   const parsedAvg = Number(avgPrice.replace(',', '.'));
   const parsedCurrent = Number(currentPrice.replace(',', '.'));
-  const canSave = ticker.trim().length > 0 && name.trim().length > 0 && parsedQty > 0 && parsedAvg > 0 && parsedCurrent > 0;
+  const parsedTaxes = taxes.trim() ? Number(taxes.replace(',', '.')) : 0;
+  const canSave = Number.isFinite(parsedTaxes) && parsedTaxes >= 0 && ticker.trim().length > 0 && name.trim().length > 0 && parsedQty > 0 && parsedAvg > 0 && parsedCurrent > 0;
 
   const handleSave = () => {
     if (!canSave) return;
@@ -61,8 +64,13 @@ export default function EditInvestmentScreen() {
         quantity: parsedQty,
         avg_price: parsedAvg,
         current_price: parsedCurrent,
+        // só envia se a coluna existe (SQL rodado) ou se o usuário informou algum valor
+        ...('taxes_fees' in original || parsedTaxes > 0 ? { taxes_fees: parsedTaxes } : {}),
       },
-      { onSuccess: () => router.back() }
+      {
+        onSuccess: () => router.back(),
+        onError: () => Alert.alert('Não foi possível salvar', 'Rode o arquivo supabase/add_holdings_taxes.sql no Supabase para guardar impostos e taxas.'),
+      }
     );
   };
 
@@ -84,6 +92,15 @@ export default function EditInvestmentScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <HoldingSummary
+          b={getHoldingBreakdown({
+            quantity: Number.isFinite(parsedQty) ? parsedQty : 0,
+            avg_price: Number.isFinite(parsedAvg) ? parsedAvg : 0,
+            current_price: Number.isFinite(parsedCurrent) ? parsedCurrent : 0,
+            taxes_fees: Number.isFinite(parsedTaxes) ? parsedTaxes : 0,
+          })}
+        />
+
         <Text style={styles.sectionLabel}>Classe do ativo</Text>
         <View style={{ marginBottom: 18 }}>
           <View style={styles.typeRow}>
@@ -107,6 +124,8 @@ export default function EditInvestmentScreen() {
         <FormField label="Quantidade" placeholder="0" keyboardType="decimal-pad" value={quantity} onChangeText={setQuantity} />
         <FormField label="Preço médio (R$)" placeholder="0,00" keyboardType="decimal-pad" value={avgPrice} onChangeText={setAvgPrice} />
         <FormField label="Preço atual (R$)" placeholder="0,00" keyboardType="decimal-pad" value={currentPrice} onChangeText={setCurrentPrice} />
+        <FormField label="Impostos e taxas (R$) — opcional" placeholder="0,00" keyboardType="decimal-pad" value={taxes} onChangeText={setTaxes} />
+        <Text style={styles.fieldHint}>IR, taxa da B3 e outros descontos. No Tesouro Direto, veja em "Total líquido" no app/site do Tesouro: o desconto é o bruto menos o líquido.</Text>
       </ScrollView>
 
       <View style={styles.footer}>
@@ -160,6 +179,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   typeChipText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+  fieldHint: { fontSize: 11, color: colors.textDim, marginTop: -8, marginBottom: 16, lineHeight: 16 },
   emptyText: { fontSize: 12.5, color: colors.textDim, textAlign: 'center', marginTop: 30 },
   footer: { paddingHorizontal: 18, paddingVertical: 16, borderTopWidth: 1, borderTopColor: colors.border },
   saveButton: { backgroundColor: colors.purple, borderRadius: 16, paddingVertical: 16, alignItems: 'center' },

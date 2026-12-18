@@ -43,6 +43,8 @@ export interface DbHolding {
   quantity: number;
   avg_price: number;
   current_price: number;
+  /** Impostos e taxas (precisa de supabase/add_holdings_taxes.sql). */
+  taxes_fees?: number | null;
 }
 
 // ---- Categories ----

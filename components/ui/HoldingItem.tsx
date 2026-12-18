@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, shadows } from '../../constants/theme';
 import { formatBRL, formatPct } from '../../lib/formatters';
-import { HOLDING_TYPE_INFO, getHoldingChangePct, getHoldingValue } from '../../lib/finance';
+import { HOLDING_TYPE_INFO, getHoldingBreakdown, getHoldingChangePct, getHoldingValue } from '../../lib/finance';
 import { Icon } from '../icons/Icon';
 import type { DbHolding } from '../../lib/queries';
 
@@ -16,6 +16,7 @@ export function HoldingItem({ holding, onPress }: HoldingItemProps) {
   const changePct = getHoldingChangePct(holding);
   const isPositive = changePct >= 0;
   const typeInfo = HOLDING_TYPE_INFO[holding.type];
+  const b = getHoldingBreakdown(holding);
 
   return (
     <Pressable style={({ pressed }) => [styles.container, pressed && { opacity: 0.85 }]} onPress={onPress}>
@@ -26,10 +27,12 @@ export function HoldingItem({ holding, onPress }: HoldingItemProps) {
       </View>
       <View style={styles.textWrap}>
         <Text style={styles.name} numberOfLines={1}>{holding.name}</Text>
-        <Text style={styles.subtitle}>{typeInfo.label}</Text>
+        <Text style={styles.subtitle}>
+          {typeInfo.label} · {b.quantity.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} cotas
+        </Text>
       </View>
       <View style={styles.valueWrap}>
-        <Text style={styles.value}>{formatBRL(value)}</Text>
+        <Text style={styles.value}>{formatBRL(b.taxes > 0 ? b.net : value)}</Text>
         <Text style={[styles.change, { color: isPositive ? colors.teal : colors.red }]}>
           {formatPct(changePct)}
         </Text>
