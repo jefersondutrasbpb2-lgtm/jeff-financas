@@ -5,6 +5,7 @@ import { Icon } from '../icons/Icon';
 import { colors, shadows } from '../../constants/theme';
 import { billKey, useBillPayments } from '../../lib/billPayments';
 import { useCreditCards } from '../../lib/creditCards';
+import { useBillEstimates } from '../../lib/billEstimates';
 import { buildAlerts, buildHealth, type AlertLevel } from '../../lib/insights';
 import { todayStr } from '../../lib/planning';
 import { useCategories, useSavingsPots, useTransactions } from '../../lib/queries';
@@ -30,6 +31,7 @@ export function SaudeFinanceira({ selectedKey, isCurrentMonth }: { selectedKey: 
   const { data: billPayments = [] } = useBillPayments();
   const { data: pots = [] } = useSavingsPots();
   const { data: recurring = [] } = useRecurringItems();
+  const { data: billEstimates = {} } = useBillEstimates();
 
   const billTxIds = useMemo(() => new Set(billPayments.map((p) => p.transaction_id)), [billPayments]);
   const paidBills = useMemo(() => new Set(billPayments.map((p) => billKey(p.card_id, p.due_date))), [billPayments]);
@@ -37,8 +39,8 @@ export function SaudeFinanceira({ selectedKey, isCurrentMonth }: { selectedKey: 
 
   const health = useMemo(() => buildHealth(transactions, selectedKey, billTxIds, reserve), [transactions, selectedKey, billTxIds, reserve]);
   const alerts = useMemo(
-    () => (isCurrentMonth ? buildAlerts({ transactions, categories, cards, recurring, billPaymentTxIds: billTxIds, paidBills, todayIso: todayStr() }) : []),
-    [isCurrentMonth, transactions, categories, cards, recurring, billTxIds, paidBills]
+    () => (isCurrentMonth ? buildAlerts({ transactions, categories, cards, recurring, billPaymentTxIds: billTxIds, paidBills, billEstimates, todayIso: todayStr() }) : []),
+    [isCurrentMonth, transactions, categories, cards, recurring, billTxIds, paidBills, billEstimates]
   );
 
   const rate = health.savingsRate;

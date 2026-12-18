@@ -11,6 +11,7 @@ import type { DbCreditCard } from '../../lib/creditCards';
 import { buildBudgetProgress, buildYearSeries, sumAllExpenses, usageColor } from '../../lib/dashboard';
 import { getMonthTransactions, monthLabel, sumByType } from '../../lib/finance';
 import { formatBRL } from '../../lib/formatters';
+import { useBillEstimates } from '../../lib/billEstimates';
 import { getBillDueInMonth, todayStr } from '../../lib/planning';
 import type { DbCategory, DbTransaction } from '../../lib/queries';
 
@@ -39,9 +40,10 @@ export function BalancoDoAno({ transactions, categories, cards, billPayments, se
   const ratio = income > 0 ? (expense / income) * 100 : null;
 
   const progress = useMemo(() => buildBudgetProgress(monthTx, categories, paymentIds), [monthTx, categories, paymentIds]);
+  const { data: billEstimates = {} } = useBillEstimates();
   const bills = useMemo(
-    () => cards.map((c) => getBillDueInMonth(c, selectedKey, transactions, todayStr(), paidKeys)),
-    [cards, selectedKey, transactions, paidKeys]
+    () => cards.map((c) => getBillDueInMonth(c, selectedKey, transactions, todayStr(), paidKeys, billEstimates)),
+    [cards, selectedKey, transactions, paidKeys, billEstimates]
   );
   const billsTotal = bills.reduce((s, b) => s + b.total, 0);
 

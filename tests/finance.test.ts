@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildCommitment, buildGoalProgress, parseDeadline } from '../lib/goalMath';
 import { buildHealth, buildAlerts } from '../lib/insights';
-import { buildMonthPlan } from '../lib/planning';
+import { buildMonthPlan, getBillDueInMonth } from '../lib/planning';
 import { appliesToMonth, dueDateInMonth, monthsToPost, pendingForMonth, upcomingDue, type RecurringItem } from '../lib/recurring';
 import { buildTransactionsCsv } from '../lib/exportData';
 import { getHoldingBreakdown } from '../lib/finance';
@@ -127,4 +127,19 @@ test('posição: aplicado, valorização, bruto, impostos e líquido', () => {
   assert.equal(b.net, 5420);
   assert.equal(b.netGain, 420);
   assert.equal(getHoldingBreakdown({ quantity: 1, avg_price: 0, current_price: 5 }).gainPct, 0);
+});
+
+test('fatura prevista substitui a soma dos lançamentos e vence no dia certo', () => {
+  const card = { id: 'k', user_id: U, name: 'N', last_digits: null, credit_limit: null, closing_day: 20, due_day: 28, color: '#000', created_at: '' };
+  const txs = [tx('a', 'expense', 300, '2026-12-05', null, 'k'), tx('b', 'expense', 200, '2026-11-25', null, 'k'), tx('c', 'expense', 999, '2026-12-22', null, 'k')];
+  const plain = getBillDueInMonth(card, '2026-12', txs, '2026-12-18');
+  assert.equal(plain.dueDate, '2026-12-28');
+  assert.equal(plain.closeDate, '2026-12-20');
+  assert.equal(plain.total, 500); // 25/11 e 05/12 estão no ciclo; 22/12 é da próxima fatura
+  assert.equal(plain.estimated, false);
+  const est = getBillDueInMonth(card, '2026-12', txs, '2026-12-18', new Set(), { 'k|2026-12-28': 1234.5 });
+  assert.equal(est.total, 1234.5);
+  assert.equal(est.computed, 500);
+  assert.equal(est.estimated, true);
+  assert.equal(est.pending, true);
 });
