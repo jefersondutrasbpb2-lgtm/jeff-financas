@@ -22,6 +22,6 @@ jobs:
             echo "Secrets não configurados: nada a fazer."; exit 0
           fi
           code=$(curl -s -o /dev/null -w "%{http_code}" "$SUPABASE_URL/rest/v1/app_config?select=key&limit=1" \
-            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+            -H "apikey: $SUPABASE_ANON_KEY")
           echo "Resposta: $code"
           test "$code" -lt 500
