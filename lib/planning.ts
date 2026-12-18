@@ -38,7 +38,12 @@ export interface CardBill {
   openDate: string;
   closeDate: string;
   dueDate: string;
+  /** Valor considerado: a fatura prevista informada (se houver) ou a soma dos lançamentos. */
   total: number;
+  /** Soma dos lançamentos no cartão dentro do ciclo. */
+  computed: number;
+  /** true quando `total` vem da fatura prevista informada pelo usuário. */
+  estimated: boolean;
   paid: boolean;
   /** Ainda vai sair da conta: não paga e vencimento hoje ou depois. */
   pending: boolean;
@@ -54,17 +59,21 @@ export function getBillDueInMonth(
   dueKey: string,
   transactions: DbTransaction[],
   today: string,
-  paidKeys: Set<string> = new Set()
+  paidKeys: Set<string> = new Set(),
+  estimates: Record<string, number> = {}
 ): CardBill {
   const closeKey = card.due_day > card.closing_day ? dueKey : addMonths(dueKey, -1);
   const closeDate = dayOf(closeKey, card.closing_day);
   const openDate = nextDay(dayOf(addMonths(closeKey, -1), card.closing_day));
   const dueDate = dayOf(dueKey, card.due_day);
-  const total = transactions
+  const computed = transactions
     .filter((t) => t.type === 'expense' && t.card_id === card.id && t.date >= openDate && t.date <= closeDate)
     .reduce((sum, t) => sum + Number(t.amount), 0);
+  const estimate = estimates[`${card.id}|${dueDate}`];
+  const estimated = estimate !== undefined && estimate > 0;
+  const total = estimated ? estimate : computed;
   const paid = paidKeys.has(`${card.id}|${dueDate}`);
-  return { card, openDate, closeDate, dueDate, total, paid, pending: !paid && dueDate >= today };
+  return { card, openDate, closeDate, dueDate, total, computed, estimated, paid, pending: !paid && dueDate >= today };
 }
 
 // ---- Planejamento do mês ----
@@ -78,6 +87,8 @@ export interface PlanInput {
   plannedIncomes: Record<string, number>;
   /** Faturas já pagas, no formato 'cardId|YYYY-MM-DD' (data de vencimento). */
   paidBills?: Set<string>;
+  /** Faturas previstas informadas, 'cardId|YYYY-MM-DD' (vencimento) -> valor. */
+  billEstimates?: Record<string, number>;
   /** Recorrentes cadastrados (opcional): o que ainda vai ser lançado no mês entra na previsão. */
   recurring?: RecurringItem[];
   now?: Date;
@@ -126,7 +137,7 @@ function computeMonth(input: PlanInput, key: string, startBalance: number): Mont
   const expectedIncome = Math.max(hasPlan ? planned : fallback, receivedIncome);
   const toReceive = isPast ? 0 : expectedIncome - receivedIncome;
 
-  const bills = input.cards.map((c) => getBillDueInMonth(c, key, input.transactions, today, input.paidBills));
+  const bills = input.cards.map((c) => getBillDueInMonth(c, key, input.transactions, today, input.paidBills, input.billEstimates));
   const billsPending = isPast ? 0 : bills.filter((b) => b.pending).reduce((s, b) => s + b.total, 0);
 
   const pendingRecurring = isPast ? [] : pendingForMonth(input.recurring ?? [], key, today);

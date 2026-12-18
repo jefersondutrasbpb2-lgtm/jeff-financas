@@ -1,9 +1,11 @@
 import { Tabs } from 'expo-router';
+import { useBillAutoPay } from '../../lib/billEstimates';
 import { useRecurringAutoPost } from '../../lib/recurringData';
 import { ResponsiveTabBar } from '../../components/layout/ResponsiveTabBar';
 
 export default function TabsLayout() {
   useRecurringAutoPost();
+  useBillAutoPay();
   return (
     <Tabs
       tabBar={(props) => <ResponsiveTabBar {...props} />}

@@ -55,6 +55,7 @@ export interface AlertInput {
   recurring: RecurringItem[];
   billPaymentTxIds: Set<string>;
   paidBills: Set<string>;
+  billEstimates?: Record<string, number>;
   todayIso: string;
 }
 
@@ -69,7 +70,7 @@ export function buildAlerts(input: AlertInput): InsightAlert[] {
   // Faturas de cartão que vencem em até 7 dias
   for (const card of input.cards) {
     for (const k of [key, addMonths(key, 1)]) {
-      const bill = getBillDueInMonth(card, k, input.transactions, input.todayIso, input.paidBills);
+      const bill = getBillDueInMonth(card, k, input.transactions, input.todayIso, input.paidBills, input.billEstimates);
       if (!bill.pending || bill.total <= 0) continue;
       const days = Math.round((new Date(`${bill.dueDate}T00:00:00`).getTime() - new Date(`${input.todayIso}T00:00:00`).getTime()) / 86400000);
       if (days <= 7) {

@@ -12,6 +12,7 @@ import { useCreditCards } from '../../lib/creditCards';
 import { formatBRL, parseAmountInput } from '../../lib/formatters';
 import { monthKey, monthLabel, previousMonthKey } from '../../lib/finance';
 import { addMonths, buildMonthPlan } from '../../lib/planning';
+import { useBillEstimates } from '../../lib/billEstimates';
 import { useRecurringItems } from '../../lib/recurringData';
 import {
   useCategories,
@@ -55,6 +56,7 @@ export default function PlanningScreen() {
   const { data: billPayments = [] } = useBillPayments();
   const payBill = usePayBill();
   const { data: recurring = [] } = useRecurringItems();
+  const { data: billEstimates = {} } = useBillEstimates();
   const paidBills = useMemo(
     () => new Set(billPayments.map((p) => billKey(p.card_id, p.due_date))),
     [billPayments]
@@ -67,8 +69,8 @@ export default function PlanningScreen() {
   const [purchaseInput, setPurchaseInput] = useState('');
 
   const plan = useMemo(
-    () => buildMonthPlan({ transactions, categories, cards, openingBalances, plannedIncomes, paidBills, recurring }, viewedKey),
-    [transactions, categories, cards, openingBalances, plannedIncomes, paidBills, recurring, viewedKey]
+    () => buildMonthPlan({ transactions, categories, cards, openingBalances, plannedIncomes, paidBills, recurring, billEstimates }, viewedKey),
+    [transactions, categories, cards, openingBalances, plannedIncomes, paidBills, recurring, billEstimates, viewedKey]
   );
 
   const purchase = parseAmountInput(purchaseInput);
@@ -235,7 +237,7 @@ export default function PlanningScreen() {
                         <Text style={styles.rowLabel}>{b.card.name}</Text>
                         <Text style={styles.rowHint}>
                           fecha {formatShortDate(b.closeDate)} · vence {formatShortDate(b.dueDate)}
-                          {b.paid ? ' · paga ✓' : b.pending ? '' : ' · já venceu'}
+                          {b.paid ? ' · paga ✓' : b.pending ? (b.estimated ? ' · prevista, sai da conta no vencimento' : '') : ' · já venceu'}
                         </Text>
                       </View>
                       <Text style={[styles.rowValue, !b.pending && { color: colors.textDim }]}>

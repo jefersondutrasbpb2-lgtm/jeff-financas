@@ -6,6 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Icon } from '../../components/icons/Icon';
+import { BillEstimateCard } from '../../components/ui/BillEstimateCard';
 import { colors, shadows } from '../../constants/theme';
 import {
   CARD_COLORS, DbCreditCard, formatCardLabel,
@@ -306,6 +307,9 @@ export default function CreditCardsScreen() {
                 <Text style={styles.billTotal}>{formatBRL(currentBillTotal)}</Text>
               </View>
             </View>
+
+            {/* Fatura prevista: agenda a saída da conta no vencimento */}
+            <BillEstimateCard card={activeCard} transactions={transactions} />
 
             {/* Current bill transactions */}
             {currentBillTransactions.length > 0 && (
