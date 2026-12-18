@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BarChart } from '../../components/charts/BarChart';
 import { DonutChart } from '../../components/charts/DonutChart';
 import { Icon } from '../../components/icons/Icon';
 import { HoldingItem } from '../../components/ui/HoldingItem';
@@ -55,6 +56,26 @@ export default function InvestmentsScreen() {
   }, [holdings, savingsPots, totalPatrimony, totalSavings, portfolioValue]);
 
   const isPositive = portfolioChangePct >= 0;
+
+  // Composição por classe (valor atual) e rentabilidade (valor atual vs custo)
+  const classes = useMemo(() => {
+    const map = new Map<string, { value: number; cost: number }>();
+    for (const h of holdings) {
+      const cur = map.get(h.type) ?? { value: 0, cost: 0 };
+      cur.value += getHoldingValue(h);
+      cur.cost += h.quantity * h.avg_price;
+      map.set(h.type, cur);
+    }
+    const rows = Array.from(map.entries()).map(([type, v]) => ({
+      label: HOLDING_TYPE_INFO[type].label,
+      color: HOLDING_TYPE_INFO[type].color,
+      value: v.value,
+      cost: v.cost,
+      changePct: v.cost > 0 ? ((v.value - v.cost) / v.cost) * 100 : 0,
+    }));
+    if (totalSavings > 0) rows.push({ label: 'Reservas', color: SAVINGS_COLOR, value: totalSavings, cost: 0, changePct: 0 });
+    return rows.sort((a, b) => b.value - a.value);
+  }, [holdings, totalSavings]);
 
   return (
     <ScreenContainer>
@@ -110,6 +131,33 @@ export default function InvestmentsScreen() {
               <Text style={styles.emptyText}>Adicione posições ou reservas para ver a alocação.</Text>
             )}
           </View>
+
+          {classes.length > 0 && (
+            <View style={styles.chartCard}>
+              <Text style={styles.chartTitle}>Composição do patrimônio</Text>
+              <BarChart
+                data={classes.map((c) => ({
+                  label: c.label,
+                  value: c.value,
+                  color: c.color,
+                  sub: totalPatrimony > 0 ? `${((c.value / totalPatrimony) * 100).toFixed(0)}%` : undefined,
+                }))}
+              />
+              {classes.some((c) => c.cost > 0) && (
+                <View style={{ gap: 8, marginTop: 6 }}>
+                  <Text style={styles.chartSub}>Rentabilidade por classe</Text>
+                  {classes.filter((c) => c.cost > 0).map((c) => (
+                    <View key={c.label} style={styles.yieldRow}>
+                      <View style={[styles.legendDot, { backgroundColor: c.color }]} />
+                      <Text style={[styles.legendLabel, { flex: 1 }]}>{c.label}</Text>
+                      <Text style={styles.yieldCost}>{formatBRL(c.cost)} → {formatBRL(c.value)}</Text>
+                      <Text style={[styles.yieldPct, { color: c.changePct >= 0 ? colors.teal : colors.red }]}>{formatPct(c.changePct)}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
 
           {/* ── Seção reservas ──────────────────────────────── */}
           <View style={styles.sectionHeader}>
@@ -203,6 +251,15 @@ export default function InvestmentsScreen() {
 }
 
 const styles = StyleSheet.create({
+  chartCard: {
+    backgroundColor: colors.bgCard, borderRadius: 18, borderWidth: 1, borderColor: colors.border,
+    padding: 16, gap: 10, marginBottom: 20,
+  },
+  chartTitle: { fontSize: 13.5, fontFamily: 'PlusJakartaSans_700Bold', color: colors.textPrimary },
+  chartSub: { fontSize: 11, fontFamily: 'PlusJakartaSans_700Bold', color: colors.textDim, textTransform: 'uppercase', letterSpacing: 0.6 },
+  yieldRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  yieldCost: { fontSize: 11, fontFamily: 'PlusJakartaSans_500Medium', color: colors.textSecondary },
+  yieldPct: { width: 58, textAlign: 'right', fontSize: 12, fontFamily: 'PlusJakartaSans_800ExtraBold' },
   safeArea: { flex: 1, backgroundColor: colors.bg },
   headerRow: {
     paddingHorizontal: 22,
