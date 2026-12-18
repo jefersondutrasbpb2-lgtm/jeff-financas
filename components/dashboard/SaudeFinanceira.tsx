@@ -3,7 +3,7 @@ import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../icons/Icon';
 import { colors, shadows } from '../../constants/theme';
-import { billKey, useBillPayments } from '../../lib/billPayments';
+import { billKey, sumPartials, useBillPartials, useBillPayments, usePaymentTxIds } from '../../lib/billPayments';
 import { useCreditCards } from '../../lib/creditCards';
 import { useBillEstimates } from '../../lib/billEstimates';
 import { buildAlerts, buildHealth, type AlertLevel } from '../../lib/insights';
@@ -33,14 +33,16 @@ export function SaudeFinanceira({ selectedKey, isCurrentMonth }: { selectedKey: 
   const { data: recurring = [] } = useRecurringItems();
   const { data: billEstimates = {} } = useBillEstimates();
 
-  const billTxIds = useMemo(() => new Set(billPayments.map((p) => p.transaction_id)), [billPayments]);
+  const billTxIds = usePaymentTxIds();
+  const { data: partialRows = [] } = useBillPartials();
+  const billPartials = useMemo(() => sumPartials(partialRows), [partialRows]);
   const paidBills = useMemo(() => new Set(billPayments.map((p) => billKey(p.card_id, p.due_date))), [billPayments]);
   const reserve = useMemo(() => pots.reduce((s, p) => s + p.amount, 0), [pots]);
 
   const health = useMemo(() => buildHealth(transactions, selectedKey, billTxIds, reserve), [transactions, selectedKey, billTxIds, reserve]);
   const alerts = useMemo(
-    () => (isCurrentMonth ? buildAlerts({ transactions, categories, cards, recurring, billPaymentTxIds: billTxIds, paidBills, billEstimates, todayIso: todayStr() }) : []),
-    [isCurrentMonth, transactions, categories, cards, recurring, billTxIds, paidBills, billEstimates]
+    () => (isCurrentMonth ? buildAlerts({ transactions, categories, cards, recurring, billPaymentTxIds: billTxIds, paidBills, billEstimates, billPartials, todayIso: todayStr() }) : []),
+    [isCurrentMonth, transactions, categories, cards, recurring, billTxIds, paidBills, billEstimates, billPartials]
   );
 
   const rate = health.savingsRate;

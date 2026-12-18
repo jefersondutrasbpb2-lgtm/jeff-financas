@@ -79,6 +79,7 @@ export default function RootLayout() {
               <Stack.Screen name="recurring" options={modalCard} />
               <Stack.Screen name="reconcile" options={modalCard} />
               <Stack.Screen name="debts" options={modalCard} />
+              <Stack.Screen name="pay-bill" options={modalCard} />
               <Stack.Screen name="reset-password" />
               <Stack.Screen name="admin/index" options={modalCard} />
             </Stack>

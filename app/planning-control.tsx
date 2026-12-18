@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../components/icons/Icon';
 import { MonthSelector } from '../components/ui/MonthSelector';
 import { colors } from '../constants/theme';
-import { useBillPayments } from '../lib/billPayments';
+import { usePaymentTxIds } from '../lib/billPayments';
 import { monthKey, monthLabel, previousMonthKey } from '../lib/finance';
 import { formatBRL, parseAmountInput } from '../lib/formatters';
 import { addMonths } from '../lib/planning';
@@ -31,7 +31,7 @@ export default function PlanningControlScreen() {
   const router = useRouter();
   const { data: transactions = [] } = useTransactions();
   const { data: categories = [] } = useCategories();
-  const { data: billPayments = [] } = useBillPayments();
+  const excludeIds = usePaymentTxIds();
   const { data: plannedIncomes = {} } = usePlannedIncomes();
   const { updateCategory } = useCategoryMutations();
 
@@ -40,7 +40,6 @@ export default function PlanningControlScreen() {
   const [editing, setEditing] = useState<ControlRow | null>(null);
   const [input, setInput] = useState('');
 
-  const excludeIds = useMemo(() => new Set(billPayments.map((p) => p.transaction_id)), [billPayments]);
   const table = useMemo(
     () => buildControlTable({ transactions, categories, excludeIds, viewedKey, plannedIncome: plannedIncomes[viewedKey] ?? null }),
     [transactions, categories, excludeIds, viewedKey, plannedIncomes]

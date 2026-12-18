@@ -6,7 +6,7 @@ import { RingChart } from '../charts/RingChart';
 import { CompactBar } from '../ui/CompactBar';
 import { colors, shadows } from '../../constants/theme';
 import type { DbBillPayment } from '../../lib/billPayments';
-import { billKey } from '../../lib/billPayments';
+import { billKey, sumPartials, useBillPartials, usePaymentTxIds } from '../../lib/billPayments';
 import type { DbCreditCard } from '../../lib/creditCards';
 import { buildBudgetProgress, buildYearSeries, sumAllExpenses, usageColor } from '../../lib/dashboard';
 import { getMonthTransactions, monthLabel, sumByType } from '../../lib/finance';
@@ -30,7 +30,9 @@ export function BalancoDoAno({ transactions, categories, cards, billPayments, se
   const year = Number(selectedKey.slice(0, 4));
   const selectedIndex = Number(selectedKey.slice(5, 7)) - 1;
 
-  const paymentIds = useMemo(() => new Set(billPayments.map((p) => p.transaction_id)), [billPayments]);
+  const paymentIds = usePaymentTxIds();
+  const { data: partialRows = [] } = useBillPartials();
+  const billPartials = useMemo(() => sumPartials(partialRows), [partialRows]);
   const paidKeys = useMemo(() => new Set(billPayments.map((p) => billKey(p.card_id, p.due_date))), [billPayments]);
 
   const series = useMemo(() => buildYearSeries(transactions, year, paymentIds), [transactions, year, paymentIds]);
@@ -42,8 +44,8 @@ export function BalancoDoAno({ transactions, categories, cards, billPayments, se
   const progress = useMemo(() => buildBudgetProgress(monthTx, categories, paymentIds), [monthTx, categories, paymentIds]);
   const { data: billEstimates = {} } = useBillEstimates();
   const bills = useMemo(
-    () => getBillsDueInMonth(cards, selectedKey, transactions, todayStr(), paidKeys, billEstimates),
-    [cards, selectedKey, transactions, paidKeys, billEstimates]
+    () => getBillsDueInMonth(cards, selectedKey, transactions, todayStr(), paidKeys, billEstimates, billPartials),
+    [cards, selectedKey, transactions, paidKeys, billEstimates, billPartials]
   );
   const billsTotal = bills.reduce((s, b) => s + b.total, 0);
 

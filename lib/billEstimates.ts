@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './AuthContext';
-import { billKey, useBillPayments } from './billPayments';
+import { billKey, sumPartials, useBillPartials, useBillPayments } from './billPayments';
 import { useCreditCards } from './creditCards';
 import { todayStr } from './planning';
 import { supabase } from './supabase';
@@ -51,14 +51,18 @@ export function useBillAutoPay() {
   const { data: estimates } = useBillEstimates();
   const { data: payments } = useBillPayments();
   const { data: cards } = useCreditCards();
+  const { data: partialRows } = useBillPartials();
   const attempted = useRef(new Set<string>());
   const running = useRef(false);
 
   useEffect(() => {
-    if (!session || !estimates || !payments || !cards || running.current) return;
+    if (!session || !estimates || !payments || !cards || !partialRows || running.current) return;
+    const partials = sumPartials(partialRows);
     const today = todayStr();
     const paid = new Set(payments.map((p) => billKey(p.card_id, p.due_date)));
-    const due = Object.entries(estimates).filter(([key, amount]) => {
+    const due = Object.entries(estimates)
+      .map(([key, amount]) => [key, Math.round((amount - (partials[key] ?? 0)) * 100) / 100] as [string, number])
+      .filter(([key, amount]) => {
       const dueDate = key.split('|')[1];
       return amount > 0 && dueDate <= today && !paid.has(key) && !attempted.current.has(key);
     });
@@ -96,5 +100,5 @@ export function useBillAutoPay() {
         qc.invalidateQueries({ queryKey: ['bill_payments', session.user.id] });
       }
     })();
-  }, [session, estimates, payments, cards, qc]);
+  }, [session, estimates, payments, cards, partialRows, qc]);
 }
