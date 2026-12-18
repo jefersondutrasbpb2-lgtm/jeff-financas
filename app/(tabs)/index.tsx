@@ -28,6 +28,8 @@ import {
 import { useCategories, useHoldings, useOpeningBalances, useTransactions } from '../../lib/queries';
 import { useAuth } from '../../lib/AuthContext';
 import { useBillPayments } from '../../lib/billPayments';
+import { useCreditCards } from '../../lib/creditCards';
+import { BalancoDoAno } from '../../components/dashboard/BalancoDoAno';
 import { useUiStore } from '../../store/useFinanceStore';
 import { useAppConfig, DEFAULTS } from '../../lib/useAppConfig';
 
@@ -47,6 +49,7 @@ export default function HomeScreen() {
   const { data: openingBalances = {} } = useOpeningBalances();
   const { data: holdings = [] } = useHoldings();
   const { data: billPayments = [] } = useBillPayments();
+  const { data: cards = [] } = useCreditCards();
 
   const { width: screenW } = useWindowDimensions();
   const isDesktop = screenW >= 860;
@@ -66,6 +69,12 @@ export default function HomeScreen() {
   const income = sumByType(monthTx, 'income');
   const expense = sumByType(monthTx, 'expense'); // apenas despesas sem cartão (afetam saldo)
   const cardExpense = useMemo(() => sumCardExpenses(monthTx), [monthTx]); // despesas de cartão (não afetam saldo)
+  // Pagamento de fatura sai do saldo, mas as compras do cartão já estão em cardExpense
+  const billPaymentTotal = useMemo(() => {
+    const ids = new Set(billPayments.map((p) => p.transaction_id));
+    return monthTx.filter((t) => ids.has(t.id)).reduce((sum, t) => sum + Number(t.amount), 0);
+  }, [monthTx, billPayments]);
+  const totalExpenses = expense + cardExpense - billPaymentTotal;
   const cashBalance = useMemo(
     () => getClosingBalance(transactions, openingBalances, selectedKey),
     [transactions, openingBalances, selectedKey]
@@ -229,7 +238,7 @@ export default function HomeScreen() {
                   <Icon name="arrowUp" size={12} color={colors.red} />
                 </View>
               </View>
-              <Text style={styles.summaryCardValue}>{formatBRL(expense + cardExpense, !showBalance)}</Text>
+              <Text style={styles.summaryCardValue}>{formatBRL(totalExpenses, !showBalance)}</Text>
               {cardExpense > 0 && (
                 <Text style={[styles.summaryCardChange, { color: colors.textDim }]}>
                   💳 {formatBRL(cardExpense, !showBalance)} no cartão
@@ -313,7 +322,7 @@ export default function HomeScreen() {
                         </>
                       ) : (
                         <>
-                          <Text style={styles.donutCenterValue}>{formatBRL(expense + cardExpense, !showBalance)}</Text>
+                          <Text style={styles.donutCenterValue}>{formatBRL(totalExpenses, !showBalance)}</Text>
                           <Text style={styles.donutCenterLabel}>Total</Text>
                         </>
                       )}
@@ -348,6 +357,19 @@ export default function HomeScreen() {
               )}
             </View>
           </View>
+
+          {/* ── Balanço do ano ─────────────────────────────── */}
+          <FadeSlideIn delay={260}>
+            <BalancoDoAno
+              transactions={transactions}
+              categories={categories}
+              cards={cards}
+              billPayments={billPayments}
+              selectedKey={selectedKey}
+              onSelectMonth={(k) => { if (k <= todayKey) setSelectedKey(k); }}
+              masked={!showBalance}
+            />
+          </FadeSlideIn>
 
           {/* ── Investimentos ──────────────────────────────── */}
           {holdings.length > 0 && (

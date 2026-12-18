@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/icons/Icon';
 import { MonthSelector } from '../../components/ui/MonthSelector';
@@ -43,6 +44,7 @@ function Row({
 }
 
 export default function PlanningScreen() {
+  const router = useRouter();
   const { data: transactions = [] } = useTransactions();
   const { data: categories = [] } = useCategories();
   const { data: cards = [] } = useCreditCards();
@@ -272,6 +274,22 @@ export default function PlanningScreen() {
               />
             </View>
           )}
+
+          <Pressable onPress={() => router.push('/goals')} style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Planos e Metas</Text>
+              <Icon name="chevronRight" size={14} color={colors.textSecondary} />
+            </View>
+            <Text style={styles.rowHint}>Viagem, carro, reserva de emergência: quanto guardar por mês para chegar lá.</Text>
+          </Pressable>
+
+          <Pressable onPress={() => router.push('/planning-control')} style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Planejamento e Controle</Text>
+              <Icon name="chevronRight" size={14} color={colors.textSecondary} />
+            </View>
+            <Text style={styles.rowHint}>Tabela por categoria com planejado, mínimo, média e máximo dos últimos 3 meses.</Text>
+          </Pressable>
 
           <Text style={styles.footnote}>
             Sobra = saldo + ainda a receber − faturas a vencer − gastos e reservas que faltam. Trabalho e negócios ficam
