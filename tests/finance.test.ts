@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildCommitment, buildGoalProgress, parseDeadline } from '../lib/goalMath';
 import { buildHealth, buildAlerts } from '../lib/insights';
-import { buildMonthPlan, getBillDueInMonth } from '../lib/planning';
+import { buildMonthPlan, getBillDueInMonth, getBillsDueInMonth } from '../lib/planning';
 import { appliesToMonth, dueDateInMonth, monthsToPost, pendingForMonth, upcomingDue, type RecurringItem } from '../lib/recurring';
 import { buildTransactionsCsv } from '../lib/exportData';
 import { getHoldingBreakdown } from '../lib/finance';
@@ -142,4 +142,15 @@ test('fatura prevista substitui a soma dos lançamentos e vence no dia certo', (
   assert.equal(est.computed, 500);
   assert.equal(est.estimated, true);
   assert.equal(est.pending, true);
+});
+
+test('várias faturas no mesmo mês: 2 cartões e uma data personalizada', () => {
+  const mk = (id: string, due: number) => ({ id, user_id: U, name: id, last_digits: null, credit_limit: null, closing_day: 20, due_day: due, color: '#000', created_at: '' });
+  const cards = [mk('A', 28), mk('B', 10)];
+  const bills = getBillsDueInMonth(cards, '2026-12', [], '2026-12-18', new Set(), {
+    'A|2026-12-28': 1000, 'B|2026-12-10': 500, 'A|2026-12-22': 300, 'A|2027-01-28': 999,
+  });
+  assert.deepEqual(bills.map((b) => `${b.card.id}|${b.dueDate}`), ['B|2026-12-10', 'A|2026-12-22', 'A|2026-12-28']);
+  assert.equal(bills.find((b) => b.custom)?.total, 300);
+  assert.equal(bills.reduce((s, b) => s + b.total, 0), 1800);
 });
