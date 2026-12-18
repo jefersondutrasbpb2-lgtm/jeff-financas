@@ -10,6 +10,7 @@ import { ScreenContainer } from '../../components/layout/ScreenContainer';
 import { colors } from '../../constants/theme';
 import { formatBRL, formatPct } from '../../lib/formatters';
 import { HOLDING_TYPE_INFO, getHoldingValue } from '../../lib/finance';
+import { useDebts } from '../../lib/debts';
 import { useHoldings, useSavingsPots, useSavingsPotMutations } from '../../lib/queries';
 
 const SAVINGS_COLOR = colors.savings;
@@ -19,6 +20,8 @@ export default function InvestmentsScreen() {
   const { data: holdings = [] } = useHoldings();
   const { data: savingsPots = [] } = useSavingsPots();
   const { deletePot } = useSavingsPotMutations();
+  const { data: debts = [] } = useDebts();
+  const totalDebts = debts.reduce((sum, d) => sum + d.balance, 0);
 
   const portfolioValue = useMemo(() => holdings.reduce((sum, h) => sum + getHoldingValue(h), 0), [holdings]);
   const costBasis = useMemo(() => holdings.reduce((sum, h) => sum + h.quantity * h.avg_price, 0), [holdings]);
@@ -131,6 +134,23 @@ export default function InvestmentsScreen() {
               <Text style={styles.emptyText}>Adicione posições ou reservas para ver a alocação.</Text>
             )}
           </View>
+
+          <Pressable onPress={() => router.push('/debts')} style={styles.chartCard}>
+            <Text style={styles.chartTitle}>Patrimônio líquido</Text>
+            <Text style={[styles.portfolioValue, { color: totalPatrimony - totalDebts >= 0 ? colors.textPrimary : colors.red }]}>
+              {formatBRL(totalPatrimony - totalDebts)}
+            </Text>
+            <View style={styles.yieldRow}>
+              <Text style={[styles.yieldCost, { flex: 1 }]}>O que você tem</Text>
+              <Text style={styles.yieldCost}>{formatBRL(totalPatrimony)}</Text>
+            </View>
+            <View style={styles.yieldRow}>
+              <Text style={[styles.yieldCost, { flex: 1 }]}>
+                {debts.length > 0 ? `O que você deve (${debts.length})` : 'Dívidas: toque para cadastrar financiamentos e empréstimos'}
+              </Text>
+              {debts.length > 0 && <Text style={[styles.yieldCost, { color: colors.red }]}>− {formatBRL(totalDebts)}</Text>}
+            </View>
+          </Pressable>
 
           {classes.length > 0 && (
             <View style={styles.chartCard}>

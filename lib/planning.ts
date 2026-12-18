@@ -1,4 +1,5 @@
 import type { DbCreditCard } from './creditCards';
+import { pendingForMonth, type RecurringItem } from './recurring';
 import { getClosingBalance, getMonthTransactions, monthKey, sumByType } from './finance';
 import type { DbCategory, DbTransaction } from './queries';
 
@@ -77,6 +78,8 @@ export interface PlanInput {
   plannedIncomes: Record<string, number>;
   /** Faturas já pagas, no formato 'cardId|YYYY-MM-DD' (data de vencimento). */
   paidBills?: Set<string>;
+  /** Recorrentes cadastrados (opcional): o que ainda vai ser lançado no mês entra na previsão. */
+  recurring?: RecurringItem[];
   now?: Date;
 }
 
@@ -126,15 +129,37 @@ function computeMonth(input: PlanInput, key: string, startBalance: number): Mont
   const bills = input.cards.map((c) => getBillDueInMonth(c, key, input.transactions, today, input.paidBills));
   const billsPending = isPast ? 0 : bills.filter((b) => b.pending).reduce((s, b) => s + b.total, 0);
 
-  const remaining = (type: 'expense' | 'investment', business: boolean) =>
-    input.categories
-      .filter((c) => c.type === type && !!c.is_business === business && Number(c.monthly_limit) > 0)
+  const pendingRecurring = isPast ? [] : pendingForMonth(input.recurring ?? [], key, today);
+
+  const remaining = (type: 'expense' | 'investment', business: boolean) => {
+    const cats = input.categories.filter((c) => c.type === type && !!c.is_business === business);
+    const catIds = new Set(cats.map((c) => c.id));
+    const fromBudget = cats
+      .filter((c) => Number(c.monthly_limit) > 0)
       .reduce((sum, c) => {
         const spent = monthTx
           .filter((t) => t.type === type && t.category_id === c.id)
           .reduce((s, t) => s + Number(t.amount), 0);
         return sum + Math.max(Number(c.monthly_limit) - spent, 0);
       }, 0);
+    // Recorrente ainda não lançado: se a categoria já tem verba sobrando, ela já está coberta;
+    // só entra o que passar da verba (ou tudo, se a categoria não tem limite).
+    let extra = 0;
+    const byCat = new Map<string, number>();
+    for (const r of pendingRecurring.filter((r) => r.type === type && !r.card_id)) {
+      const k = r.category_id && catIds.has(r.category_id) ? r.category_id : '';
+      if (!k && business) continue; // sem categoria conta como pessoal
+      byCat.set(k, (byCat.get(k) ?? 0) + Number(r.amount));
+    }
+    for (const [catId, pending] of byCat) {
+      const cat = cats.find((c) => c.id === catId);
+      const left = cat && Number(cat.monthly_limit) > 0
+        ? Math.max(Number(cat.monthly_limit) - monthTx.filter((t) => t.type === type && t.category_id === cat.id).reduce((s, t) => s + Number(t.amount), 0), 0)
+        : 0;
+      extra += Math.max(pending - left, 0);
+    }
+    return fromBudget + extra;
+  };
 
   const plannedSpendRemaining = isPast ? 0 : remaining('expense', false);
   const plannedSavingsRemaining = isPast ? 0 : remaining('investment', false);

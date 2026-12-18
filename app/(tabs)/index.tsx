@@ -29,6 +29,7 @@ import { useCategories, useHoldings, useOpeningBalances, useTransactions } from 
 import { useAuth } from '../../lib/AuthContext';
 import { useBillPayments } from '../../lib/billPayments';
 import { useCreditCards } from '../../lib/creditCards';
+import { SaudeFinanceira } from '../../components/dashboard/SaudeFinanceira';
 import { BalancoDoAno } from '../../components/dashboard/BalancoDoAno';
 import { useUiStore } from '../../store/useFinanceStore';
 import { useAppConfig, DEFAULTS } from '../../lib/useAppConfig';
@@ -252,6 +253,9 @@ export default function HomeScreen() {
             </View>
           </View>
           </FadeSlideIn>
+
+          {/* ── Saúde financeira e avisos ─────────────────── */}
+          <SaudeFinanceira selectedKey={selectedKey} isCurrentMonth={isCurrentMonth} />
 
           {/* ── Ações rápidas ──────────────────────────────── */}
           <FadeSlideIn delay={200}>

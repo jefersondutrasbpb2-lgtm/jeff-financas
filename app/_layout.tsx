@@ -76,6 +76,9 @@ export default function RootLayout() {
               <Stack.Screen name="import-statement" options={modalCard} />
               <Stack.Screen name="goals" options={modalCard} />
               <Stack.Screen name="planning-control" options={{ ...modalCard, contentStyle: { ...modalCard.contentStyle, maxWidth: 1100 } }} />
+              <Stack.Screen name="recurring" options={modalCard} />
+              <Stack.Screen name="reconcile" options={modalCard} />
+              <Stack.Screen name="debts" options={modalCard} />
               <Stack.Screen name="reset-password" />
               <Stack.Screen name="admin/index" options={modalCard} />
             </Stack>
