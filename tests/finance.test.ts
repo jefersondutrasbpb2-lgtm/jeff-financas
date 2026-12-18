@@ -5,6 +5,7 @@ import { buildHealth, buildAlerts } from '../lib/insights';
 import { buildMonthPlan } from '../lib/planning';
 import { appliesToMonth, dueDateInMonth, monthsToPost, pendingForMonth, upcomingDue, type RecurringItem } from '../lib/recurring';
 import { buildTransactionsCsv } from '../lib/exportData';
+import { getHoldingBreakdown } from '../lib/finance';
 import { parseAmountInput } from '../lib/formatters';
 
 const U = 'u';
@@ -115,4 +116,15 @@ test('CSV: separador ; e aspas escapadas', () => {
   const csv = buildTransactionsCsv([tx('x', 'expense', 10.5, '2026-12-01')].map((t) => ({ ...t, title: 'Pão; "bom"' })), [], []);
   assert.ok(csv.includes('"Pão; ""bom"""'));
   assert.ok(csv.includes('10,50'));
+});
+
+test('posição: aplicado, valorização, bruto, impostos e líquido', () => {
+  const b = getHoldingBreakdown({ quantity: 0.5, avg_price: 10000, current_price: 11000, taxes_fees: 80 });
+  assert.equal(b.invested, 5000);
+  assert.equal(b.gross, 5500);
+  assert.equal(b.gain, 500);
+  assert.equal(Math.round(b.gainPct * 10) / 10, 10);
+  assert.equal(b.net, 5420);
+  assert.equal(b.netGain, 420);
+  assert.equal(getHoldingBreakdown({ quantity: 1, avg_price: 0, current_price: 5 }).gainPct, 0);
 });
