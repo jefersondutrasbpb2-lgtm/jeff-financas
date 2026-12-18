@@ -155,7 +155,7 @@ export default function PlanningControlScreen() {
           </View>
 
           {/* Colunas de valores, com rolagem horizontal */}
-          <ScrollView horizontal showsHorizontalScrollIndicator>
+          <ScrollView horizontal showsHorizontalScrollIndicator style={{ flex: 1 }}>
             <View style={{ width: tableWidth }}>
               <View style={[styles.row, styles.headRow]}>
                 {COLS.map((c) => (
@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontFamily: 'PlusJakartaSans_800ExtraBold', color: colors.textPrimary },
   intro: { fontSize: 11.5, fontFamily: 'PlusJakartaSans_400Regular', color: colors.textSecondary, lineHeight: 17, paddingHorizontal: 18, marginBottom: 10 },
   tableWrap: {
-    flexDirection: 'row', marginHorizontal: 12, backgroundColor: colors.bgCard, borderRadius: 14,
+    flexDirection: 'row', marginHorizontal: 12, alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: colors.bgCard, borderRadius: 14,
     borderWidth: 1, borderColor: colors.border, overflow: 'hidden',
   },
   row: { height: ROW_H, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.border },

@@ -3,8 +3,9 @@ import { StyleSheet, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { colors } from '../../constants/theme';
 import { DESKTOP_BREAKPOINT, SIDEBAR_WIDTH } from './ResponsiveTabBar';
 
-const MOBILE_MAX_WIDTH = 480;
-const DESKTOP_CONTENT_MAX_WIDTH = 760;
+const PHONE_MAX_WIDTH = 560;
+const TABLET_MAX_WIDTH = 760;
+const DESKTOP_CONTENT_MAX_WIDTH = 960;
 
 interface ScreenContainerProps {
   children: React.ReactNode;
@@ -20,7 +21,7 @@ export function ScreenContainer({ children, style }: ScreenContainerProps) {
       <View
         style={[
           styles.inner,
-          { maxWidth: isDesktop ? DESKTOP_CONTENT_MAX_WIDTH : MOBILE_MAX_WIDTH },
+          { maxWidth: isDesktop ? DESKTOP_CONTENT_MAX_WIDTH : width >= 600 ? TABLET_MAX_WIDTH : PHONE_MAX_WIDTH },
           style,
         ]}
       >
