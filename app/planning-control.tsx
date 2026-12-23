@@ -10,6 +10,7 @@ import { monthKey, monthLabel, previousMonthKey } from '../lib/finance';
 import { formatBRL, parseAmountInput } from '../lib/formatters';
 import { addMonths } from '../lib/planning';
 import { buildControlTable, rowStats, type ControlRow } from '../lib/planningControl';
+import { mergePlannedIncomes, useIncomeSummaries } from '../lib/incomePlans';
 import { useCategories, useCategoryMutations, usePlannedIncomes, useTransactions } from '../lib/queries';
 
 const NAME_W = 136;
@@ -32,7 +33,9 @@ export default function PlanningControlScreen() {
   const { data: transactions = [] } = useTransactions();
   const { data: categories = [] } = useCategories();
   const excludeIds = usePaymentTxIds();
-  const { data: plannedIncomes = {} } = usePlannedIncomes();
+  const { data: plannedBase = {} } = usePlannedIncomes();
+  const incomeSummaries = useIncomeSummaries();
+  const plannedIncomes = React.useMemo(() => mergePlannedIncomes(plannedBase, incomeSummaries), [plannedBase, incomeSummaries]);
   const { updateCategory } = useCategoryMutations();
 
   const currentKey = monthKey(new Date());

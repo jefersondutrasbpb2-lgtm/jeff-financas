@@ -128,6 +128,8 @@ export interface PlanInput {
   openingBalances: Record<string, number>;
   /** Renda prevista por mês (opcional), 'YYYY-MM' -> valor. */
   plannedIncomes: Record<string, number>;
+  /** Entradas previstas cadastradas (salários etc.), por mês: quando existem, valem mais que a renda prevista digitada. */
+  incomeItems?: Record<string, { total: number; pending: number; received: number }>;
   /** Faturas já pagas, no formato 'cardId|YYYY-MM-DD' (data de vencimento). */
   paidBills?: Set<string>;
   /** Faturas previstas informadas, 'cardId|YYYY-MM-DD' (vencimento) -> valor. */
@@ -176,11 +178,21 @@ function computeMonth(input: PlanInput, key: string, startBalance: number): Mont
   const monthTx = getMonthTransactions(input.transactions, key);
   const receivedIncome = sumByType(monthTx, 'income');
 
+  const items = input.incomeItems?.[key];
+  const hasItems = !!items && items.total > 0;
   const planned = input.plannedIncomes[key];
-  const hasPlan = planned !== undefined && planned > 0;
+  const hasPlan = hasItems || (planned !== undefined && planned > 0);
   const fallback = receivedIncome > 0 && isCurrent ? receivedIncome : averageIncome(input.transactions, key);
-  const expectedIncome = Math.max(hasPlan ? planned : fallback, receivedIncome);
-  const toReceive = isPast ? 0 : expectedIncome - receivedIncome;
+  let expectedIncome: number;
+  let toReceive: number;
+  if (hasItems) {
+    // Só o que ainda está pendente na lista de salários conta como "a receber".
+    toReceive = isPast ? 0 : items!.pending;
+    expectedIncome = isPast ? Math.max(items!.total, receivedIncome) : receivedIncome + toReceive;
+  } else {
+    expectedIncome = Math.max(hasPlan ? planned : fallback, receivedIncome);
+    toReceive = isPast ? 0 : expectedIncome - receivedIncome;
+  }
 
   const bills = getBillsDueInMonth(input.cards, key, input.transactions, today, input.paidBills, input.billEstimates, input.billPartials);
   const billsPending = isPast ? 0 : bills.filter((b) => b.pending).reduce((s, b) => s + b.remaining, 0);

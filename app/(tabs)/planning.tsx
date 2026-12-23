@@ -14,6 +14,7 @@ import { monthKey, monthLabel, previousMonthKey } from '../../lib/finance';
 import { addMonths, buildMonthPlan } from '../../lib/planning';
 import { useBillEstimates } from '../../lib/billEstimates';
 import { useRecurringItems } from '../../lib/recurringData';
+import { useIncomeSummaries } from '../../lib/incomePlans';
 import {
   useCategories,
   useOpeningBalances,
@@ -52,6 +53,7 @@ export default function PlanningScreen() {
   const { data: cards = [] } = useCreditCards();
   const { data: openingBalances = {} } = useOpeningBalances();
   const { data: plannedIncomes = {} } = usePlannedIncomes();
+  const incomeItems = useIncomeSummaries();
   const setPlannedIncome = useSetPlannedIncome();
   const { data: billPayments = [] } = useBillPayments();
   const payBill = usePayBill();
@@ -66,13 +68,14 @@ export default function PlanningScreen() {
 
   const currentKey = monthKey(new Date());
   const [viewedKey, setViewedKey] = useState(currentKey);
+  const hasItems = (incomeItems[viewedKey]?.total ?? 0) > 0;
   const [editingIncome, setEditingIncome] = useState(false);
   const [incomeInput, setIncomeInput] = useState('');
   const [purchaseInput, setPurchaseInput] = useState('');
 
   const plan = useMemo(
-    () => buildMonthPlan({ transactions, categories, cards, openingBalances, plannedIncomes, paidBills, recurring, billEstimates, billPartials }, viewedKey),
-    [transactions, categories, cards, openingBalances, plannedIncomes, paidBills, recurring, billEstimates, billPartials, viewedKey]
+    () => buildMonthPlan({ transactions, categories, cards, openingBalances, plannedIncomes, incomeItems, paidBills, recurring, billEstimates, billPartials }, viewedKey),
+    [transactions, categories, cards, openingBalances, plannedIncomes, incomeItems, paidBills, recurring, billEstimates, billPartials, viewedKey]
   );
 
   const purchase = parseAmountInput(purchaseInput);
@@ -183,10 +186,18 @@ export default function PlanningScreen() {
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>Quanto entra</Text>
               {!plan.isPast && (
-                <Pressable onPress={startEditIncome} style={styles.editBtn}>
-                  <Icon name="pencil" size={12} color={colors.teal} />
-                  <Text style={styles.editBtnText}>Renda prevista</Text>
-                </Pressable>
+                <View style={{ flexDirection: 'row', gap: 14 }}>
+                  {!hasItems && (
+                    <Pressable onPress={startEditIncome} style={styles.editBtn}>
+                      <Icon name="pencil" size={12} color={colors.teal} />
+                      <Text style={styles.editBtnText}>Renda prevista</Text>
+                    </Pressable>
+                  )}
+                  <Pressable onPress={() => router.push({ pathname: '/pendencias', params: { tab: 'income', month: viewedKey } })} style={styles.editBtn}>
+                    <Icon name="plus" size={12} color={colors.teal} />
+                    <Text style={styles.editBtnText}>Salários</Text>
+                  </Pressable>
+                </View>
               )}
             </View>
 
@@ -215,7 +226,7 @@ export default function PlanningScreen() {
               color={colors.teal}
               hint={
                 plan.incomeIsEstimate && !plan.isPast
-                  ? `estimativa pela média dos últimos meses (${formatBRL(plan.expectedIncome)}) — defina a renda prevista`
+                  ? `estimativa pela média dos últimos meses (${formatBRL(plan.expectedIncome)}) — cadastre seus salários`
                   : `previsto ${formatBRL(plan.expectedIncome)} · recebido ${formatBRL(plan.receivedIncome)}`
               }
             />
@@ -293,6 +304,16 @@ export default function PlanningScreen() {
               />
             </View>
           )}
+
+          <Pressable onPress={() => router.push({ pathname: '/pendencias', params: { month: viewedKey } })} style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Pendências do mês</Text>
+              <Icon name="chevronRight" size={14} color={colors.textSecondary} />
+            </View>
+            <Text style={styles.rowHint}>
+              Salários e entradas, faturas e contas fixas com status Pendente ou Concluído. Marque "Recebi" quando o dinheiro cair.
+            </Text>
+          </Pressable>
 
           <Pressable onPress={() => router.push('/recurring')} style={styles.card}>
             <View style={styles.cardHeader}>
