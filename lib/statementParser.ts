@@ -22,6 +22,11 @@ export interface StatementTx {
   kind: string; // "Transferência enviada pelo Pix", "Compra no débito"...
   title: string;
   raw: string;
+  /**
+   * Marcação automática: transferência entre contas do próprio titular,
+   * aplicação (dinheiro guardado, não gasto) ou resgate de aplicação.
+   */
+  flag?: 'self_transfer' | 'application' | 'redemption';
 }
 
 export interface StatementSummary {
@@ -99,7 +104,27 @@ function cleanTitle(kind: string, desc: string): string {
   return name;
 }
 
+const normText = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+
+/** Nome do titular: a linha logo acima de "CPF" no cabeçalho da primeira página. */
+function findHolder(pages: PdfPage[]): string {
+  if (!pages[0]) return '';
+  const lines = toLines(pages[0]);
+  const idx = lines.findIndex((l) => /^CPF\b/.test(l.all));
+  if (idx > 0) return normText(lines[idx - 1].all);
+  const first = lines.find((l) => l.all.trim());
+  return first ? normText(first.all.split(/CPF/)[0]) : '';
+}
+
+function flagOf(kind: string, raw: string, holder: string): StatementTx['flag'] {
+  if (/^aplica[cç][aã]o/i.test(kind)) return 'application';
+  if (/^resgate/i.test(kind)) return 'redemption';
+  if (holder.split(' ').length >= 2 && /transfer[eê]ncia/i.test(kind) && normText(raw).includes(holder)) return 'self_transfer';
+  return undefined;
+}
+
 export function parseStatement(pages: PdfPage[]): ParsedStatement {
+  const holder = findHolder(pages);
   const summary: StatementSummary = { openingBalance: null, closingBalance: null, totalIn: null, totalOut: null };
   const transactions: StatementTx[] = [];
 
@@ -173,6 +198,7 @@ export function parseStatement(pages: PdfPage[]): ParsedStatement {
       kind: t.kind,
       raw,
       title: cleanTitle(t.kind, raw),
+      flag: flagOf(t.kind, raw, holder),
     });
   }
 

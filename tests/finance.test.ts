@@ -236,3 +236,24 @@ test('revisão do mês aponta categoria estourada', async () => {
   assert.equal(r.overBudget[0].label, 'Lazer');
   assert.equal(r.biggestRise?.delta, 400);
 });
+
+test('extrato: marca transferência entre contas do titular e aplicações', async () => {
+  const { parseStatement } = await import('../lib/statementParser');
+  const W = 1000;
+  const it = (str: string, x: number, y: number) => ({ str, x, y });
+  const page = {
+    width: W, height: 1400,
+    items: [
+      it('Jeferson Dutra Bezerra', 700, 10), it('CPF •••.676.834-••', 560, 30),
+      it('Movimentações', 90, 60),
+      it('01 DEZ 2026', 50, 100), it('Total de saídas', 250, 100), it('- 100,00', 900, 100),
+      it('Aplicação RDB', 250, 120), it('100,00', 900, 120),
+      it('05 DEZ 2026', 50, 160), it('Total de entradas', 250, 160), it('+ 854,21', 900, 160),
+      it('Transferência recebida pelo Pix', 250, 180), it('JEFERSON DUTRA BEZERRA - •••.676.834-•• - BCO', 500, 180), it('854,21', 900, 180),
+      it('06 DEZ 2026', 50, 220), it('Total de entradas', 250, 220), it('+ 50,00', 900, 220),
+      it('Transferência recebida pelo Pix', 250, 240), it('MARIA SILVA - •••.111.222-•• - BCO', 500, 240), it('50,00', 900, 240),
+    ],
+  };
+  const flags = parseStatement([page]).transactions.map((t) => t.flag);
+  assert.deepEqual(flags, ['application', 'self_transfer', undefined]);
+});

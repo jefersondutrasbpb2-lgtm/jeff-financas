@@ -7,15 +7,16 @@ import { colors } from '../constants/theme';
 import { formatBRL } from '../lib/formatters';
 import { readPdfPages } from '../lib/pdfText';
 import { useCategories, useTransactionMutations, useTransactions, type TransactionType } from '../lib/queries';
-import { parseStatement, type ParsedStatement } from '../lib/statementParser';
+import { parseStatement, type ParsedStatement, type StatementTx } from '../lib/statementParser';
 
 interface Row {
   key: string;
   date: string;
-  type: 'income' | 'expense';
+  type: TransactionType;
   amount: number;
   title: string;
   kind: string;
+  flag?: StatementTx['flag'];
   categoryId: string | null;
   duplicate: boolean;
   selected: boolean;
@@ -73,20 +74,24 @@ export default function ImportStatementScreen() {
       setParsed(result);
       setRows(
         result.transactions.map((t, i) => {
-          const k = amountKey(t.date, t.type, t.amount);
+          // Aplicação vira investimento (dinheiro guardado, não gasto).
+          const type: TransactionType = t.flag === 'application' ? 'investment' : t.type;
+          const k = amountKey(t.date, type, t.amount);
           const left = existing.get(k) ?? 0;
           const duplicate = left > 0;
           if (duplicate) existing.set(k, left - 1);
           return {
             key: `${i}`,
             date: t.date,
-            type: t.type,
+            type,
             amount: t.amount,
             title: t.title,
             kind: t.kind,
+            flag: t.flag,
             categoryId: byTitle.get(t.title.toLowerCase()) ?? null,
             duplicate,
-            selected: !duplicate,
+            // Transferência entre contas suas e resgate não são renda: vêm desmarcados.
+            selected: !duplicate && t.flag !== 'self_transfer' && t.flag !== 'redemption',
           };
         })
       );
@@ -99,8 +104,9 @@ export default function ImportStatementScreen() {
 
   const selected = useMemo(() => rows.filter((r) => r.selected), [rows]);
   const totalIn = selected.filter((r) => r.type === 'income').reduce((s, r) => s + r.amount, 0);
-  const totalOut = selected.filter((r) => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
+  const totalOut = selected.filter((r) => r.type !== 'income').reduce((s, r) => s + r.amount, 0);
   const duplicates = rows.filter((r) => r.duplicate).length;
+  const skippedSelf = rows.filter((r) => !r.duplicate && (r.flag === 'self_transfer' || r.flag === 'redemption')).length;
 
   const toggle = (key: string) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, selected: !r.selected } : r)));
@@ -181,6 +187,12 @@ export default function ImportStatementScreen() {
                   ? '✓ Os totais lidos conferem com o extrato do banco'
                   : '⚠ Os totais lidos NÃO conferem com o extrato — revise antes de importar'}
               </Text>
+              {skippedSelf > 0 && (
+                <Text style={styles.summaryDup}>
+                  {skippedSelf} são transferências entre contas suas ou resgates e vieram desmarcadas, para não inflar sua renda.
+                  Se esse dinheiro não está em nenhuma outra conta do app, marque-as ou use "Conferir saldo com o banco".
+                </Text>
+              )}
               {duplicates > 0 && (
                 <Text style={styles.summaryDup}>
                   {duplicates} já parecem estar no app (mesma data, tipo e valor) e vieram desmarcadas.
@@ -198,6 +210,9 @@ export default function ImportStatementScreen() {
                   <Text style={styles.rowMeta}>
                     {fmtDate(r.date)} · {r.kind}
                     {r.duplicate ? ' · possível duplicado' : ''}
+                    {r.flag === 'self_transfer' ? ' · transferência entre contas suas' : ''}
+                    {r.flag === 'application' ? ' · aplicação: vai como investimento' : ''}
+                    {r.flag === 'redemption' ? ' · resgate de aplicação' : ''}
                   </Text>
                   <Pressable onPress={() => setPickerFor(r.key)} style={styles.catChip}>
                     <Text style={styles.catChipText}>{catName(r.categoryId)}</Text>
