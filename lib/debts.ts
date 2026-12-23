@@ -9,6 +9,8 @@ export interface DbDebt {
   balance: number;
   monthly_payment: number;
   due_day: number | null;
+  /** Juros ao mês, em % (precisa de supabase/add_debt_rate.sql). */
+  monthly_rate?: number | null;
 }
 
 export type NewDebt = Omit<DbDebt, 'id' | 'user_id'>;
@@ -22,7 +24,7 @@ export function useDebts() {
     queryFn: async () => {
       const { data, error } = await supabase.from('debts').select('*').order('created_at');
       if (error) return [] as DbDebt[];
-      return (data ?? []).map((d) => ({ ...d, balance: Number(d.balance), monthly_payment: Number(d.monthly_payment) })) as DbDebt[];
+      return (data ?? []).map((d) => ({ ...d, balance: Number(d.balance), monthly_payment: Number(d.monthly_payment), monthly_rate: d.monthly_rate === undefined ? undefined : Number(d.monthly_rate) })) as DbDebt[];
     },
   });
 }

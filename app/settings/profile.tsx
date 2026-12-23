@@ -17,6 +17,7 @@ import { useAuth } from '../../lib/AuthContext';
 import { useCreditCards } from '../../lib/creditCards';
 import { downloadCsv } from '../../lib/downloadCsv';
 import { buildPatrimonyCsv, buildTransactionsCsv } from '../../lib/exportData';
+import { disableReminders, enableReminders, remindersEnabled, remindersSupported } from '../../lib/reminders';
 import { useCategories, useHoldings, useSavingsPots, useTransactions } from '../../lib/queries';
 
 interface MenuRowProps {
@@ -60,6 +61,15 @@ export default function ProfileScreen() {
     const ok = downloadCsv(`jefin-transacoes-${today}.csv`, buildTransactionsCsv(allTx, allCats, allCards));
     if (!ok) return Alert.alert('Exportar', 'A exportação funciona na versão web do app.');
     setTimeout(() => downloadCsv(`jefin-patrimonio-${today}.csv`, buildPatrimonyCsv(allHoldings, allPots)), 400);
+  };
+  const [remindersOn, setRemindersOn] = useState(remindersEnabled());
+  const toggleReminders = async () => {
+    if (remindersOn) { disableReminders(); setRemindersOn(false); return; }
+    const r = await enableReminders();
+    if (r === 'unsupported') return Alert.alert('Lembretes', 'Este navegador não permite notificações. Use o app instalado pelo Chrome ou Safari.');
+    if (r === 'denied') return Alert.alert('Lembretes', 'A permissão foi negada. Libere as notificações deste site nas configurações do navegador e tente de novo.');
+    setRemindersOn(true);
+    Alert.alert('Lembretes ligados', 'Você receberá um aviso de faturas e contas que vencem em até 7 dias, quando abrir o app ou deixá-lo aberto em segundo plano.');
   };
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -169,6 +179,20 @@ export default function ProfileScreen() {
             onPress={() => router.push('/manage/categories')}
           />
         </View>
+
+        {remindersSupported() && (
+          <>
+            <Text style={styles.sectionLabel}>AVISOS</Text>
+            <View style={styles.section}>
+              <MenuRow
+                icon="bell"
+                label={remindersOn ? 'Lembretes de vencimento: ligados' : 'Lembretes de vencimento: desligados'}
+                sublabel="Avisa de faturas e contas que vencem nos próximos 7 dias"
+                onPress={toggleReminders}
+              />
+            </View>
+          </>
+        )}
 
         {/* Seção — Dados */}
         <Text style={styles.sectionLabel}>MEUS DADOS</Text>
