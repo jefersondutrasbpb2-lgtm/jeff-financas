@@ -194,3 +194,45 @@ test('salários cadastrados: só o pendente conta como "a receber"', async () =>
   assert.equal(plan.expectedIncome, 5800);
   assert.equal(plan.incomeIsEstimate, false);
 });
+
+test('50/30/20 separa necessidades, desejos e poupança', async () => {
+  const { build503020, bucketOf } = await import('../lib/coach');
+  assert.equal(bucketOf({ label: 'Aluguel', group_label: null }), 'needs');
+  assert.equal(bucketOf({ label: 'Cinema e jantar', group_label: 'Lazer' }), 'wants');
+  const cats = [{ ...cat('m', 'expense', 0), label: 'Mercado' }, { ...cat('l', 'expense', 0), label: 'Lazer' }];
+  const r = build503020(
+    [tx('i', 'income', 1000, '2026-11-05'), tx('a', 'expense', 500, '2026-11-06', 'm'), tx('b', 'expense', 300, '2026-11-07', 'l'), tx('c', 'investment', 200, '2026-11-08')],
+    cats, '2026-11', new Set()
+  );
+  assert.deepEqual([r.pct.needs, r.pct.wants, r.pct.savings], [50, 30, 20]);
+});
+
+test('dívidas: avalanche paga menos juros que o mínimo e a ordem segue o juro', async () => {
+  const { simulatePayoff } = await import('../lib/coach');
+  const debts = [
+    { id: '1', name: 'Cartão', balance: 2000, monthly_payment: 100, monthly_rate: 12 },
+    { id: '2', name: 'Carro', balance: 5000, monthly_payment: 300, monthly_rate: 1.5 },
+  ];
+  const min = simulatePayoff(debts, 0, 'minimum');
+  const av = simulatePayoff(debts, 300, 'avalanche');
+  assert.ok(av.totalInterest < min.totalInterest);
+  assert.ok(av.months < min.months);
+  assert.equal(av.order[0], 'Cartão');
+  assert.equal(simulatePayoff([{ id: '1', name: 'X', balance: 1000, monthly_payment: 5, monthly_rate: 10 }], 0, 'minimum').finishes, false);
+});
+
+test('trilha: o primeiro passo incompleto é o atual', async () => {
+  const { buildJourney } = await import('../lib/coach');
+  const steps = buildJourney({ txCountLast30: 20, monthlyExpense: 3000, reserve: 1000, totalDebt: 0, hasDebtData: false, savingsRatePct: 10, investedTotal: 0 });
+  assert.deepEqual(steps.map((s) => s.status), ['done', 'current', 'done', 'todo', 'todo']);
+});
+
+test('revisão do mês aponta categoria estourada', async () => {
+  const { buildMonthReview } = await import('../lib/coach');
+  const r = buildMonthReview(
+    [tx('i', 'income', 3000, '2026-11-05'), tx('a', 'expense', 700, '2026-11-06', 'l'), tx('b', 'expense', 300, '2026-10-06', 'l')],
+    [{ ...cat('l', 'expense', 500), label: 'Lazer' }], '2026-11', new Set()
+  );
+  assert.equal(r.overBudget[0].label, 'Lazer');
+  assert.equal(r.biggestRise?.delta, 400);
+});

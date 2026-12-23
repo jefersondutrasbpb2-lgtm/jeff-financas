@@ -30,6 +30,7 @@ import { useAuth } from '../../lib/AuthContext';
 import { useBillPayments, usePaymentTxIds } from '../../lib/billPayments';
 import { useCreditCards } from '../../lib/creditCards';
 import { SaudeFinanceira } from '../../components/dashboard/SaudeFinanceira';
+import { CoachLinks } from '../../components/dashboard/CoachLinks';
 import { BalancoDoAno } from '../../components/dashboard/BalancoDoAno';
 import { useUiStore } from '../../store/useFinanceStore';
 import { useAppConfig, DEFAULTS } from '../../lib/useAppConfig';
@@ -255,6 +256,7 @@ export default function HomeScreen() {
 
           {/* ── Saúde financeira e avisos ─────────────────── */}
           <SaudeFinanceira selectedKey={selectedKey} isCurrentMonth={isCurrentMonth} />
+          <CoachLinks />
 
           {/* ── Ações rápidas ──────────────────────────────── */}
           <FadeSlideIn delay={200}>
