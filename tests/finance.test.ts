@@ -176,3 +176,21 @@ test('pagamento parcial abate a fatura e o planejamento', () => {
   assert.equal(Math.round(full.billsPending), 1000);
   assert.equal(Math.round(part.billsPending), 900);
 });
+
+test('salários cadastrados: só o pendente conta como "a receber"', async () => {
+  const { summarizeIncomeItems, mergePlannedIncomes } = await import('../lib/incomeItems');
+  const items = [
+    { id: 'a', user_id: U, month_key: '2026-12', title: 'Salário', amount: 5000, day_of_month: 5, received_tx_id: 't1' },
+    { id: 'b', user_id: U, month_key: '2026-12', title: 'Freela', amount: 800, day_of_month: 20, received_tx_id: null },
+  ];
+  const sums = summarizeIncomeItems(items);
+  assert.deepEqual(sums['2026-12'], { total: 5800, pending: 800, received: 5000 });
+  assert.equal(mergePlannedIncomes({ '2026-12': 1 }, sums)['2026-12'], 5800);
+  const plan = buildMonthPlan(
+    { transactions: [tx('t1', 'income', 5000, '2026-12-05')], categories: [], cards: [], openingBalances: {}, plannedIncomes: {}, incomeItems: sums, now: new Date(2026, 11, 10) },
+    '2026-12'
+  );
+  assert.equal(plan.toReceive, 800);
+  assert.equal(plan.expectedIncome, 5800);
+  assert.equal(plan.incomeIsEstimate, false);
+});
