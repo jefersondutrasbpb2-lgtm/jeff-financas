@@ -18,7 +18,7 @@ export interface ControlRow {
 }
 
 export interface ControlSection {
-  id: 'income' | 'expense' | 'savings' | 'business';
+  id: 'income' | 'expense' | 'savings' | 'business' | 'cards';
   title: string;
   rows: ControlRow[];
 }

@@ -5,24 +5,30 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../components/icons/Icon';
 import { MonthSelector } from '../components/ui/MonthSelector';
 import { colors } from '../constants/theme';
-import { usePaymentTxIds } from '../lib/billPayments';
-import { monthKey, monthLabel, previousMonthKey } from '../lib/finance';
+import { billKey, sumPartials, useBillPartials, useBillPayments, usePaymentTxIds } from '../lib/billPayments';
+import { useBillEstimates } from '../lib/billEstimates';
+import { useCreditCards } from '../lib/creditCards';
+import { getClosingBalance, monthKey, monthLabel, previousMonthKey } from '../lib/finance';
 import { formatBRL, parseAmountInput } from '../lib/formatters';
-import { addMonths } from '../lib/planning';
-import { buildControlTable, rowStats, type ControlRow } from '../lib/planningControl';
+import { addMonths, getBillsDueInMonth, todayStr } from '../lib/planning';
+import { buildControlTable, rowStats, type ControlRow, type ControlSection } from '../lib/planningControl';
 import { mergePlannedIncomes, useIncomeSummaries } from '../lib/incomePlans';
-import { useCategories, useCategoryMutations, usePlannedIncomes, useTransactions } from '../lib/queries';
+import { useCategories, useCategoryMutations, useOpeningBalances, usePlannedIncomes, useTransactions } from '../lib/queries';
 
 const NAME_W = 136;
 const ROW_H = 42;
 const COLS = [
-  { key: 'planned', label: 'Planejado', w: 92 },
+  { key: 'planned', label: 'Planejado', w: 108 },
   { key: 'pct', label: '%', w: 54 },
   { key: 'min', label: 'Mín', w: 80 },
   { key: 'avg', label: 'Média', w: 80 },
   { key: 'max', label: 'Máx', w: 80 },
 ] as const;
 const MONTH_W = 88;
+
+const SECTION_COLOR: Record<string, string> = {
+  income: colors.teal, expense: '#F97316', savings: colors.savings, business: colors.textSecondary, cards: colors.purple,
+};
 
 const MONTH_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const shortMonth = (key: string) => `${MONTH_SHORT[Number(key.slice(5, 7)) - 1]}/${key.slice(2, 4)}`;
@@ -37,6 +43,11 @@ export default function PlanningControlScreen() {
   const incomeSummaries = useIncomeSummaries();
   const plannedIncomes = React.useMemo(() => mergePlannedIncomes(plannedBase, incomeSummaries), [plannedBase, incomeSummaries]);
   const { updateCategory } = useCategoryMutations();
+  const { data: openingBalances = {} } = useOpeningBalances();
+  const { data: cards = [] } = useCreditCards();
+  const { data: billPayments = [] } = useBillPayments();
+  const { data: billEstimates = {} } = useBillEstimates();
+  const { data: partialRows = [] } = useBillPartials();
 
   const currentKey = monthKey(new Date());
   const [viewedKey, setViewedKey] = useState(currentKey);
@@ -48,6 +59,27 @@ export default function PlanningControlScreen() {
     [transactions, categories, excludeIds, viewedKey, plannedIncomes]
   );
 
+  // Faturas dos cartões por mês de vencimento (informativo: já estão nas despesas pelas compras).
+  const sections = useMemo<ControlSection[]>(() => {
+    if (cards.length === 0) return table.sections;
+    const paid = new Set(billPayments.map((p) => billKey(p.card_id, p.due_date)));
+    const partials = sumPartials(partialRows);
+    const today = todayStr();
+    const perMonth = table.monthKeys.map((k) => getBillsDueInMonth(cards, k, transactions, today, paid, billEstimates, partials));
+    const rows: ControlRow[] = cards.map((c) => {
+      const months = perMonth.map((bills) => bills.filter((b) => b.card.id === c.id).reduce((s, b) => s + b.total, 0));
+      return { id: `card-${c.id}`, kind: 'item', label: c.name, color: c.color, planned: months[3] > 0 ? months[3] : null, months };
+    });
+    const total: ControlRow = {
+      id: 'cards-total', kind: 'total', label: 'Total de faturas',
+      planned: rows.some((r) => r.planned) ? rows.reduce((s, r) => s + (r.planned ?? 0), 0) : null,
+      months: [0, 1, 2, 3].map((i) => rows.reduce((s, r) => s + r.months[i], 0)),
+    };
+    return [...table.sections, { id: 'cards', title: 'Cartões de crédito (faturas)', rows: [...rows, total] }];
+  }, [table, cards, billPayments, billEstimates, partialRows, transactions]);
+
+  const accumulated = getClosingBalance(transactions, openingBalances, viewedKey);
+  const monthBalance = table.balance.months[3];
   const expenseTotalPlanned = table.sections.find((s) => s.id === 'expense')?.rows.find((r) => r.kind === 'total')?.planned ?? 0;
   const tableWidth = COLS.reduce((s, c) => s + c.w, 0) + MONTH_W * 4;
   const lastIdx = 3;
@@ -74,6 +106,8 @@ export default function PlanningControlScreen() {
     const stats = rowStats(row.months);
     const over = row.planned !== null && row.planned > 0 && row.months[lastIdx] > row.planned && sectionId !== 'income';
     const bold = row.kind !== 'item';
+    const real = row.months[lastIdx];
+    const done = row.kind === 'item' && sectionId !== 'cards' && row.planned !== null && row.planned > 0 && real >= row.planned && !over;
     const pct = row.planned && expenseTotalPlanned > 0 && sectionId === 'expense' ? (row.planned / expenseTotalPlanned) * 100 : null;
     const txt = [styles.cellText, bold && styles.cellBold];
     return (
@@ -83,7 +117,9 @@ export default function PlanningControlScreen() {
           onPress={() => startEdit(row)}
           style={[styles.cell, { width: COLS[0].w }]}
         >
-          <Text style={[...txt, row.categoryId && styles.editable]}>{cell(row.planned)}</Text>
+          <Text numberOfLines={1} style={[...txt, row.categoryId && styles.editable]}>
+            {done ? <Text style={{ color: colors.teal }}>✓ </Text> : null}{cell(row.planned)}
+          </Text>
         </Pressable>
         <View style={[styles.cell, { width: COLS[1].w }]}>
           <Text style={txt}>{pct === null ? '—' : `${pct.toFixed(0)}%`}</Text>
@@ -118,8 +154,18 @@ export default function PlanningControlScreen() {
       />
 
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        <View style={styles.sumRow}>
+          <View style={styles.sumCard}>
+            <Text style={styles.sumLabel}>Saldo mensal</Text>
+            <Text style={[styles.sumValue, { color: monthBalance < 0 ? colors.red : colors.teal }]}>{formatBRL(monthBalance)}</Text>
+          </View>
+          <View style={styles.sumCard}>
+            <Text style={styles.sumLabel}>Saldo acumulado</Text>
+            <Text style={[styles.sumValue, { color: accumulated < 0 ? colors.red : colors.textPrimary }]}>{formatBRL(accumulated)}</Text>
+          </View>
+        </View>
         <Text style={styles.intro}>
-          Toque num valor planejado para ajustar o limite da categoria. Mín, média e máx são dos 3 meses antes de{' '}
+          Toque num valor planejado para ajustar o limite da categoria. ✓ = planejado atingido sem estourar. Mín, média e máx são dos 3 meses antes de{' '}
           {monthLabel(viewedKey)}.
         </Text>
         <View style={styles.tableWrap}>
@@ -130,9 +176,9 @@ export default function PlanningControlScreen() {
                 <Text style={styles.headText}>Categoria</Text>
               </View>
             </View>
-            {table.sections.map((s) => (
+            {sections.map((s) => (
               <View key={s.id}>
-                <View style={[styles.row, styles.sectionRow]}>
+                <View style={[styles.row, styles.sectionRow, { backgroundColor: SECTION_COLOR[s.id] }]}>
                   <View style={[styles.cell, { width: NAME_W, alignItems: 'flex-start' }]}>
                     <Text style={styles.sectionText} numberOfLines={1}>{s.title}</Text>
                   </View>
@@ -169,9 +215,22 @@ export default function PlanningControlScreen() {
                   </View>
                 ))}
               </View>
-              {table.sections.map((s) => (
+              {sections.map((s) => (
                 <View key={s.id}>
-                  <View style={[styles.row, styles.sectionRow]} />
+                  <View style={[styles.row, styles.sectionRow, { backgroundColor: SECTION_COLOR[s.id] }]}>
+                    {(() => {
+                      const t = s.rows.find((r) => r.kind === 'total');
+                      return (
+                        <>
+                          <View style={[styles.cell, { width: COLS[0].w }]}><Text style={styles.bandText}>{cell(t?.planned)}</Text></View>
+                          {COLS.slice(1).map((c) => <View key={c.key} style={{ width: c.w }} />)}
+                          {(t?.months ?? [0, 0, 0, 0]).map((v, i) => (
+                            <View key={i} style={[styles.cell, { width: MONTH_W }]}><Text style={styles.bandText}>{cell(v)}</Text></View>
+                          ))}
+                        </>
+                      );
+                    })()}
+                  </View>
                   {s.rows.map((r) => (
                     <React.Fragment key={r.id}>{renderRowCells(r, s.id)}</React.Fragment>
                   ))}
@@ -259,7 +318,12 @@ const styles = StyleSheet.create({
   editable: { color: colors.teal, textDecorationLine: 'underline' },
   nameText: { flex: 1, fontSize: 11.5, fontFamily: 'PlusJakartaSans_600SemiBold', color: colors.textPrimary },
   headText: { fontSize: 10.5, fontFamily: 'PlusJakartaSans_700Bold', color: colors.textDim, textTransform: 'uppercase' },
-  sectionText: { fontSize: 11, fontFamily: 'PlusJakartaSans_800ExtraBold', color: colors.teal, textTransform: 'uppercase' },
+  sectionText: { fontSize: 11, fontFamily: 'PlusJakartaSans_800ExtraBold', color: '#fff', textTransform: 'uppercase' },
+  bandText: { fontSize: 11.5, fontFamily: 'PlusJakartaSans_800ExtraBold', color: '#fff' },
+  sumRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 12, marginBottom: 12 },
+  sumCard: { flex: 1, backgroundColor: colors.bgCard, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 4 },
+  sumLabel: { fontSize: 10, fontFamily: 'PlusJakartaSans_700Bold', color: colors.textDim, letterSpacing: 0.6, textTransform: 'uppercase' },
+  sumValue: { fontSize: 15, fontFamily: 'PlusJakartaSans_800ExtraBold' },
   dot: { width: 8, height: 8, borderRadius: 4 },
   foot: { fontSize: 11, fontFamily: 'PlusJakartaSans_400Regular', color: colors.textDim, lineHeight: 16, paddingHorizontal: 18, marginTop: 12 },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },

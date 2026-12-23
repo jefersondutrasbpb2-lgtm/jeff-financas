@@ -15,7 +15,9 @@ import { monthKey, monthLabel, previousMonthKey } from '../lib/finance';
 import { formatBRL, parseAmountInput } from '../lib/formatters';
 import { incomeItemDate, isReceived, useIncomePlanMutations, useIncomePlans, type IncomeItem } from '../lib/incomePlans';
 import { addMonths, getBillsDueInMonth, todayStr } from '../lib/planning';
-import { useTransactions } from '../lib/queries';
+import { useCategories, useTransactions } from '../lib/queries';
+import { getMonthTransactions } from '../lib/finance';
+import { usePaymentTxIds } from '../lib/billPayments';
 import { appliesToMonth, dueDateInMonth, useRecurringItems } from '../lib/recurringData';
 
 const SETUP_MSG = 'Rode o arquivo supabase/add_income_plans.sql no Supabase para habilitar a lista de salários e entradas.';
@@ -58,6 +60,8 @@ export default function PendenciasScreen() {
   const { data: estimates = {} } = useBillEstimates();
   const { data: partialRows = [] } = useBillPartials();
   const { data: recurring = [] } = useRecurringItems();
+  const { data: categories = [] } = useCategories();
+  const billTxIds = usePaymentTxIds();
 
   const [editing, setEditing] = useState<IncomeItem | 'new' | null>(null);
   const [title, setTitle] = useState('');
@@ -143,6 +147,24 @@ export default function PendenciasScreen() {
     if (prev.length === 0) return Alert.alert('Nada para copiar', 'O mês anterior não tem salários cadastrados.');
     prev.forEach((i) => add.mutate({ month_key: key, title: i.title, amount: i.amount, day_of_month: i.day_of_month }, { onError: () => Alert.alert('Não foi possível salvar', SETUP_MSG) }));
   };
+
+  // Despesas por categoria (orçamento do mês): planejado x gasto, agrupado como no Planejamento e Controle.
+  const budgetGroups = useMemo(() => {
+    const monthTx = getMonthTransactions(transactions, key).filter((t) => t.type === 'expense' && !billTxIds.has(t.id));
+    const map = new Map<string, { label: string; planned: number; spent: number }[]>();
+    for (const c of categories.filter((c) => c.type === 'expense' && !c.is_business)) {
+      const planned = Number(c.monthly_limit) || 0;
+      const spent = monthTx.filter((t) => t.category_id === c.id).reduce((s, t) => s + Number(t.amount), 0);
+      if (planned <= 0 && spent <= 0) continue;
+      const g = c.group_label ?? c.label;
+      map.set(g, [...(map.get(g) ?? []), { label: c.label, planned, spent }]);
+    }
+    return [...map.entries()].map(([group, rows]) => ({
+      group, rows,
+      planned: rows.reduce((s, r) => s + r.planned, 0),
+      spent: rows.reduce((s, r) => s + r.spent, 0),
+    }));
+  }, [transactions, categories, billTxIds, key]);
 
   const groups = useMemo(() => {
     const map = new Map<string, Entry[]>();
@@ -244,6 +266,39 @@ export default function PendenciasScreen() {
           ))
         )}
 
+        {tab === 'expense' && budgetGroups.length > 0 && (
+          <>
+            <Text style={local.sectionHead}>ORÇAMENTO POR CATEGORIA</Text>
+            {budgetGroups.map((g) => (
+              <View key={g.group} style={styles.card}>
+                <View style={styles.row}>
+                  <Text style={[styles.cardTitle, { flex: 1 }]}>{g.group}</Text>
+                  <Text style={styles.rowSub}>{formatBRL(g.spent)}{g.planned > 0 ? ` de ${formatBRL(g.planned)}` : ''}</Text>
+                </View>
+                {g.rows.map((r) => {
+                  const status: Status = r.planned > 0 && r.spent > r.planned ? 'late' : r.planned > 0 && r.spent >= r.planned ? 'done' : 'pending';
+                  const ui = status === 'late' ? { label: 'Estourou', fg: colors.red, bg: colors.redDim } : STATUS_UI[status];
+                  const left = Math.max(r.planned - r.spent, 0);
+                  return (
+                    <View key={r.label} style={styles.row}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.rowTitle}>{r.label}</Text>
+                        <Text style={styles.rowSub}>
+                          gasto {formatBRL(r.spent)}{r.planned > 0 ? ` · ${status === 'late' ? `passou ${formatBRL(r.spent - r.planned)}` : `ainda pode ${formatBRL(left)}`}` : ' · sem limite'}
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                        <Text style={styles.rowAmount}>{r.planned > 0 ? formatBRL(r.planned) : '—'}</Text>
+                        {r.planned > 0 && <View style={[local.pill, { backgroundColor: ui.bg }]}><Text style={[local.pillText, { color: ui.fg }]}>{ui.label}</Text></View>}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            ))}
+          </>
+        )}
+
         <Text style={styles.foot}>
           {tab === 'income'
             ? 'A soma das entradas deste mês vira a "renda prevista" do Planejamento. Marque "Recebi" quando o dinheiro cair: ele entra no saldo e o que falta receber diminui. Toque numa entrada para editar.'
@@ -278,6 +333,7 @@ export default function PendenciasScreen() {
 const local = StyleSheet.create({
   sumLabel: { fontSize: 10, fontFamily: 'PlusJakartaSans_700Bold', color: colors.textDim, letterSpacing: 0.6, textTransform: 'uppercase' },
   sumValue: { fontSize: 14, fontFamily: 'PlusJakartaSans_800ExtraBold', marginTop: 4 },
+  sectionHead: { fontSize: 10.5, fontFamily: 'PlusJakartaSans_700Bold', color: colors.textDim, letterSpacing: 0.8, marginTop: 6 },
   dateHead: { fontSize: 11.5, fontFamily: 'PlusJakartaSans_700Bold', color: colors.textSecondary },
   entry: { gap: 8, paddingTop: 4 },
   dot: { width: 10, height: 10, borderRadius: 5, marginRight: 10 },
