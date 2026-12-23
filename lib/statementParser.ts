@@ -86,7 +86,7 @@ function toLines(page: PdfPage): Line[] {
 function cleanTitle(kind: string, desc: string): string {
   // "NOME - 28.706.955/0001-88 - BANCO ... Agência: 1 Conta: 123" -> "Nome"
   let name = desc.split(/\s-\s(?=[\d•*])/)[0].trim();
-  name = name.replace(/\s+Agência:.*$/i, '').replace(/^[\d./-]+\s+(?=\D)/, '').trim();
+  name = name.replace(/\s+\d{11}\s*$/, '').replace(/\s+Agência:.*$/i, '').replace(/^[\d./-]+\s+(?=\D)/, '').trim();
   if (!name) name = kind;
   const isShout = name === name.toUpperCase();
   if (isShout) {
