@@ -13,6 +13,8 @@ import { ScreenContainer } from '../../components/layout/ScreenContainer';
 import { colors } from '../../constants/theme';
 import { formatBRL } from '../../lib/formatters';
 import { findCategory, getMonthTransactions, monthKey, monthLabel, previousMonthKey, sumByType } from '../../lib/finance';
+import { usePaymentTxIds } from '../../lib/billPayments';
+import { addMonths, todayStr } from '../../lib/planning';
 import { useCategories, useTransactionMutations, useTransactions } from '../../lib/queries';
 import type { TransactionType } from '../../lib/queries';
 
@@ -35,6 +37,14 @@ function dayGroupLabel(dateISO: string): string {
 
 type FilterType = 'all' | 'income' | 'expense';
 
+type StatusFilter = 'all' | 'pending' | 'done';
+const STATUS_OPTIONS: { key: StatusFilter; label: string }[] = [
+  { key: 'all', label: 'Todos' },
+  { key: 'pending', label: 'Pendentes' },
+  { key: 'done', label: 'Concluídos' },
+];
+const MAX_MONTHS_AHEAD = 12;
+
 const FILTER_OPTIONS: { key: FilterType; label: string }[] = [
   { key: 'all', label: 'Todos' },
   { key: 'income', label: 'Receitas' },
@@ -53,6 +63,11 @@ export default function TransactionsScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<FilterType>('all');
   const [filterOpen, setFilterOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  /** null = todas; 'none' = sem categoria; senão id da categoria. */
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const billTxIds = usePaymentTxIds();
+  const today = todayStr();
 
   const searchInputRef = useRef<TextInput>(null);
   const searchAnim = useRef(new Animated.Value(0)).current;
@@ -83,12 +98,32 @@ export default function TransactionsScreen() {
     if (filterType !== 'all') {
       list = list.filter((t) => t.type === (filterType as TransactionType));
     }
+    if (statusFilter !== 'all') {
+      list = list.filter((t) => (t.date.slice(0, 10) > today) === (statusFilter === 'pending'));
+    }
+    if (categoryFilter) {
+      list = list.filter((t) => (categoryFilter === 'none' ? !t.category_id : t.category_id === categoryFilter));
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
       list = list.filter((t) => t.title.toLowerCase().includes(q));
     }
     return list;
-  }, [monthTx, filterType, searchQuery]);
+  }, [monthTx, filterType, statusFilter, categoryFilter, searchQuery, today]);
+
+  const filteredTotal = useMemo(
+    () => filteredTx.reduce((s, t) => s + (t.type === 'income' ? 1 : -1) * Number(t.amount), 0),
+    [filteredTx]
+  );
+  const usedCategories = useMemo(() => {
+    const ids = new Set(monthTx.map((t) => t.category_id).filter(Boolean) as string[]);
+    return categories.filter((c) => ids.has(c.id));
+  }, [monthTx, categories]);
+  // Pagamentos de fatura não têm categoria de propósito: não entram no aviso.
+  const uncategorized = useMemo(
+    () => monthTx.filter((t) => !t.category_id && !billTxIds.has(t.id)).length,
+    [monthTx, billTxIds]
+  );
 
   const groups = useMemo(() => {
     const map = new Map<string, typeof filteredTx>();
@@ -103,7 +138,8 @@ export default function TransactionsScreen() {
   const searchBarHeight = searchAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 52] });
   const searchBarOpacity = searchAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
-  const isFiltered = filterType !== 'all' || searchQuery.trim().length > 0;
+  const isFiltered = filterType !== 'all' || statusFilter !== 'all' || categoryFilter !== null || searchQuery.trim().length > 0;
+  const clearFilters = () => { setSearchQuery(''); setFilterType('all'); setStatusFilter('all'); setCategoryFilter(null); };
 
   return (
     <ScreenContainer>
@@ -124,11 +160,11 @@ export default function TransactionsScreen() {
             </Pressable>
             <Pressable
               style={[styles.headerIconButton, filterOpen && styles.headerIconButtonActive,
-                filterType !== 'all' && styles.headerIconButtonFiltered]}
+                isFiltered && styles.headerIconButtonFiltered]}
               onPress={toggleFilter}
             >
               <Icon name="filter" size={17}
-                color={filterType !== 'all' ? colors.teal : filterOpen ? colors.teal : colors.textSecondary} />
+                color={isFiltered ? colors.teal : filterOpen ? colors.teal : colors.textSecondary} />
             </Pressable>
           </View>
         </View>
@@ -155,22 +191,38 @@ export default function TransactionsScreen() {
           </View>
         </Animated.View>
 
-        {/* ── Pills de filtro ── */}
+        {/* ── Filtros ── */}
         {filterOpen && (
-          <View style={styles.filterRow}>
-            <Text style={styles.filterLabel}>Filtrar por:</Text>
-            <View style={styles.filterPills}>
-              {FILTER_OPTIONS.map((opt) => (
-                <Pressable
-                  key={opt.key}
-                  onPress={() => setFilterType(opt.key)}
-                  style={[styles.pill, filterType === opt.key && styles.pillActive]}
-                >
-                  <Text style={[styles.pillText, filterType === opt.key && styles.pillTextActive]}>
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              ))}
+          <View style={styles.filterPanel}>
+            <View style={styles.filterRow2}>
+              <Text style={styles.filterLabel}>Tipo</Text>
+              <View style={styles.filterPills}>
+                {FILTER_OPTIONS.map((opt) => (
+                  <Pressable key={opt.key} onPress={() => setFilterType(opt.key)} style={[styles.pill, filterType === opt.key && styles.pillActive]}>
+                    <Text style={[styles.pillText, filterType === opt.key && styles.pillTextActive]}>{opt.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+            <View style={styles.filterRow2}>
+              <Text style={styles.filterLabel}>Status</Text>
+              <View style={styles.filterPills}>
+                {STATUS_OPTIONS.map((opt) => (
+                  <Pressable key={opt.key} onPress={() => setStatusFilter(opt.key)} style={[styles.pill, statusFilter === opt.key && styles.pillActive]}>
+                    <Text style={[styles.pillText, statusFilter === opt.key && styles.pillTextActive]}>{opt.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+            <View style={styles.filterRow2}>
+              <Text style={styles.filterLabel}>Categoria</Text>
+              <View style={[styles.filterPills, { flexWrap: 'wrap', flex: 1 }]}>
+                {[{ id: null as string | null, label: 'Todas' }, { id: 'none', label: 'Sem categoria' }, ...usedCategories.map((c) => ({ id: c.id as string | null, label: c.label }))].map((c) => (
+                  <Pressable key={c.id ?? 'all'} onPress={() => setCategoryFilter(c.id)} style={[styles.pill, categoryFilter === c.id && styles.pillActive]}>
+                    <Text style={[styles.pillText, categoryFilter === c.id && styles.pillTextActive]}>{c.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
             </View>
           </View>
         )}
@@ -179,7 +231,7 @@ export default function TransactionsScreen() {
           label={monthLabel(viewedKey)}
           onPrev={() => setViewedKey((k) => previousMonthKey(k))}
           onNext={() => setViewedKey((k) => nextMonthKey(k))}
-          nextDisabled={viewedKey >= currentMonthKeyValue}
+          nextDisabled={viewedKey >= addMonths(currentMonthKeyValue, MAX_MONTHS_AHEAD)}
         />
 
         {/* ── Resumo do mês ── */}
@@ -205,6 +257,14 @@ export default function TransactionsScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
+          {uncategorized > 0 && categoryFilter !== 'none' && (
+            <Pressable onPress={() => { setCategoryFilter('none'); setFilterOpen(true); }} style={styles.uncatBanner}>
+              <Text style={styles.uncatText}>
+                {uncategorized} lançamento{uncategorized !== 1 ? 's' : ''} sem categoria. Toque para ver e categorizar.
+              </Text>
+            </Pressable>
+          )}
+
           {/* Badge de resultado da busca/filtro */}
           {isFiltered && (
             <View style={styles.resultsBadge}>
@@ -212,8 +272,11 @@ export default function TransactionsScreen() {
                 {filteredTx.length} resultado{filteredTx.length !== 1 ? 's' : ''}
                 {searchQuery.trim() ? ` para "${searchQuery.trim()}"` : ''}
                 {filterType !== 'all' ? ` · ${FILTER_OPTIONS.find(o => o.key === filterType)?.label}` : ''}
+                {statusFilter !== 'all' ? ` · ${STATUS_OPTIONS.find(o => o.key === statusFilter)?.label}` : ''}
+                {categoryFilter ? ` · ${categoryFilter === 'none' ? 'Sem categoria' : categories.find((c) => c.id === categoryFilter)?.label ?? ''}` : ''}
+                {` · total ${formatBRL(filteredTotal)}`}
               </Text>
-              <Pressable onPress={() => { setSearchQuery(''); setFilterType('all'); }} hitSlop={8}>
+              <Pressable onPress={clearFilters} hitSlop={8}>
                 <Text style={styles.clearFiltersText}>Limpar</Text>
               </Pressable>
             </View>
@@ -240,6 +303,7 @@ export default function TransactionsScreen() {
                         categoryLabel={cat.label}
                         categoryIcon={cat.icon}
                         categoryColor={cat.color}
+                        pending={t.date.slice(0, 10) > today}
                         onPress={() => router.push(`/transaction/${t.id}`)}
                         onDelete={() => deleteTransaction.mutate(t.id)}
                       />
@@ -302,7 +366,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 12,
   },
   filterLabel: {
-    fontSize: 12, fontFamily: 'PlusJakartaSans_600SemiBold', color: colors.textDim,
+    fontSize: 12, fontFamily: 'PlusJakartaSans_600SemiBold', color: colors.textDim, width: 62, paddingTop: 8,
   },
   filterPills: { flexDirection: 'row', gap: 8 },
   pill: {
@@ -312,6 +376,14 @@ const styles = StyleSheet.create({
   pillActive: { backgroundColor: colors.teal, borderColor: colors.teal },
   pillText: { fontSize: 12.5, fontFamily: 'PlusJakartaSans_600SemiBold', color: colors.textSecondary },
   pillTextActive: { color: '#fff' },
+
+  filterPanel: { paddingHorizontal: 18, paddingBottom: 12, gap: 10 },
+  filterRow2: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  uncatBanner: {
+    backgroundColor: colors.amberDim, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10,
+    marginBottom: 14, borderWidth: 1, borderColor: `${colors.amber}40`,
+  },
+  uncatText: { fontSize: 12, fontFamily: 'PlusJakartaSans_600SemiBold', color: colors.amber },
 
   // Badge de resultados
   resultsBadge: {

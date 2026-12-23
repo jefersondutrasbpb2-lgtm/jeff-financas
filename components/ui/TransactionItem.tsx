@@ -13,6 +13,8 @@ interface TransactionItemProps {
   categoryColor: string;
   subtitle?: string;
   showDate?: boolean;
+  /** Lançamento com data futura (agendado). */
+  pending?: boolean;
   onPress?: () => void;
   onDelete?: () => void;
 }
@@ -26,7 +28,7 @@ function formatDate(dateISO: string): string {
   return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
 }
 
-export function TransactionItem({ transaction, categoryLabel, categoryIcon, categoryColor, subtitle, showDate, onPress, onDelete }: TransactionItemProps) {
+export function TransactionItem({ transaction, categoryLabel, categoryIcon, categoryColor, subtitle, showDate, pending, onPress, onDelete }: TransactionItemProps) {
   const isIncome = transaction.type === 'income';
 
   const handleLongPress = async () => {
@@ -55,6 +57,9 @@ export function TransactionItem({ transaction, categoryLabel, categoryIcon, cate
               <Text style={styles.subtitleDate}>Cartão {transaction.installment_number}/{transaction.installment_total}</Text>
             </>
           )}
+          {pending && (
+            <View style={styles.pendingPill}><Text style={styles.pendingText}>Pendente</Text></View>
+          )}
           {showDate && (
             <>
               <Text style={styles.subtitleDot}>·</Text>
@@ -72,6 +77,8 @@ export function TransactionItem({ transaction, categoryLabel, categoryIcon, cate
 }
 
 const styles = StyleSheet.create({
+  pendingPill: { backgroundColor: colors.amberDim, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, marginLeft: 6 },
+  pendingText: { fontSize: 9.5, fontFamily: 'PlusJakartaSans_700Bold', color: colors.amber },
   container: {
     backgroundColor: colors.bgCard,
     borderRadius: 14,
